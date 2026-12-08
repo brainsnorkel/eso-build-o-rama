@@ -6,8 +6,6 @@
 
 {% block keywords %}ESO builds, Elder Scrolls Online builds, ESO trial builds, ESO gear sets, ESO meta builds, ESO Logs, ESO PvE builds, ESO DPS builds, ESO tank builds, ESO healer builds, ESO endgame builds, best ESO builds{% endblock %}
 
-{% block canonical_url %}{% if is_develop %}https://brainsnorkel.github.io/eso-build-o-rama/index.html{% else %}https://esobuild.com/index.html{% endif %}{% endblock %}
-
 {% block og_title %}ESOBuild.com - Elder Scrolls Online Trial Builds From Real Log Data{% endblock %}
 
 {% block og_description %}Discover the best ESO builds from top-performing players derived from real log data. Complete trial builds, gear sets, and strategies for all Elder Scrolls Online trials based on real ESO Logs data.{% endblock %}
@@ -193,7 +191,7 @@
     {% for trial in trials %}
     {% set bg = trial.name|trial_background_image %}
     {% set tid = 'tile-' ~ loop.index %}
-    <a href="{{ trial.slug }}.html" class="tile{% if bg %} has-art art-top{% endif %}"{% if bg %} style="--art: url('{{ bg }}');"{% endif %} aria-labelledby="{{ tid }}-name" aria-describedby="{% if trial.last_updated %}{{ tid }}-time {% endif %}{{ tid }}-body">
+    <a href="{{ trial.href }}" class="tile{% if bg %} has-art art-top{% endif %}"{% if bg %} style="--art: url('{{ bg }}');"{% endif %} aria-labelledby="{{ tid }}-name" aria-describedby="{% if trial.last_updated %}{{ tid }}-time {% endif %}{{ tid }}-body">
         <h3 id="{{ tid }}-name">{{ trial.name }}</h3>
         {% if trial.last_updated %}
         <div class="tile-time" id="{{ tid }}-time"><span class="trial-timestamp" data-utc="{{ trial.last_updated }}">{{ trial.last_updated }}</span></div>

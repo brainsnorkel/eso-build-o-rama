@@ -31,6 +31,7 @@ import logging
 import re
 import shutil
 import sys
+import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Dict, List
@@ -146,7 +147,7 @@ class Rendered:
         return self.pg.env.filters[name]
 
 
-def _render(name: str, builds_path: Path, out: Path, update: str) -> Rendered:
+def _render(name: str, builds_path: Path, out: Path, update: str, detect_develop: bool = False) -> Rendered:
     out.mkdir(parents=True, exist_ok=True)
     shutil.copy2(builds_path, out / "builds.json")  # never read an archive in place
     config = json.loads((ROOT / "data" / "update_config.json").read_text(encoding="utf-8"))
@@ -168,7 +169,8 @@ def _render(name: str, builds_path: Path, out: Path, update: str) -> Rendered:
             # pages, ~25 s of drawing. Archive pages still get their card URLs.
             write_cards=(name == "fixture"),
         )
-        pg.is_develop = False  # tmp paths could contain "dev"
+        if not detect_develop:
+            pg.is_develop = False  # tmp paths could contain "dev"
         pg.env.undefined = _recording_undefined(undefined)
         store = DataStore(builds_file=str(out / "builds.json"))
         builds = store.get_all_builds()
@@ -1487,3 +1489,249 @@ def test_build_cards_carry_the_masteries_seen(fixture_render):
     assert "Masteries: " + ", ".join(masteries) in alt
     assert _meta(soup, "name", "twitter:image:alt") == alt
     assert "masteries" not in r.pg._build_card(unseen[0], False)
+
+
+# --- tests: canonical URLs, og:url and JSON-LD -----------------------------
+
+LD_ENTITIES = ("&#", "&amp;", "&quot;", "&apos;", "&lt;", "&gt;")
+SITEMAP_LOC = "{http://www.sitemaps.org/schemas/sitemap/0.9}loc"
+
+
+def _site_root(r: Rendered) -> str:
+    """The site's root URL, written out here rather than asked of the generator."""
+    return "https://brainsnorkel.github.io/eso-build-o-rama" if r.pg.is_develop else "https://esobuild.com"
+
+
+def _site_base(r: Rendered) -> str:
+    """The update's base URL."""
+    return f"{_site_root(r)}/{r.pg.update_prefix}"
+
+
+def _json_ld(r: Rendered, filename: str) -> List[dict]:
+    return [json.loads(t.string) for t in r.soup(filename).find_all("script", type="application/ld+json")]
+
+
+def _json_strings(value):
+    """Every string in decoded JSON, keys included."""
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, dict):
+        for k, v in value.items():
+            yield k
+            yield from _json_strings(v)
+    elif isinstance(value, list):
+        for v in value:
+            yield from _json_strings(v)
+
+
+def _url_problems(r: Rendered) -> List[str]:
+    """Each page: one canonical and one og:url, the same, and both the update's
+    base + '/' + the page's own file name (so the file exists); one WebSite
+    JSON-LD block whose url is the site's root."""
+    base, problems = _site_base(r), []
+    for name in _all_pages(r):
+        soup = r.soup(name)
+        canonical = [t.get("href") for t in soup.find_all("link", rel="canonical")]
+        og = [t.get("content") for t in soup.find_all("meta", attrs={"property": "og:url"})]
+        if len(canonical) != 1 or og != canonical:
+            problems.append(f"{name}: canonical {canonical}, og:url {og}")
+        elif canonical[0] != f"{base}/{name}":
+            problems.append(f"{name}: canonical {canonical[0]!r}, want {base}/{name!r}")
+        sites = [d.get("url") for d in _json_ld(r, name) if d.get("@type") == "WebSite"]
+        if sites != [f"{_site_root(r)}/"]:
+            problems.append(f"{name}: WebSite JSON-LD urls {sites}")
+    return problems
+
+
+def _sitemap_problems(r: Rendered) -> List[str]:
+    """robots.txt names the update's sitemap.xml; every sitemap <loc> is a page
+    in the render and that page's canonical."""
+    base = _site_base(r)
+    locs = [loc.text for loc in ET.parse(r.out / "sitemap.xml").getroot().iter(SITEMAP_LOC)]
+    problems = [] if locs else ["sitemap.xml lists no URLs"]
+    robots = (r.out / "robots.txt").read_text(encoding="utf-8").splitlines()
+    if f"Sitemap: {base}/sitemap.xml" not in robots:
+        problems.append(f"robots.txt: no 'Sitemap: {base}/sitemap.xml' line")
+    for loc in locs:
+        name = loc[len(base) + 1:] if loc.startswith(base + "/") else ""
+        if not name or not (r.out / name).is_file():
+            problems.append(f"sitemap: {loc} names no page in the render")
+        elif [t.get("href") for t in r.soup(name).find_all("link", rel="canonical")] != [loc]:
+            problems.append(f"sitemap: {loc} is not the canonical of {name}")
+    return problems
+
+
+def test_every_page_has_one_canonical_url_its_own(rendered):
+    problems = _url_problems(rendered)
+    assert not problems, _report(problems)
+
+
+def test_sitemap_lists_each_pages_canonical(rendered):
+    problems = _sitemap_problems(rendered)
+    assert not problems, _report(problems)
+
+
+def test_json_ld_parses_and_holds_no_html_entities(rendered):
+    """Autoescape must not reach JSON-LD: in a script, &#39; is not decoded."""
+    problems = []
+    for name in _all_pages(rendered):
+        for block in rendered.soup(name).find_all("script", type="application/ld+json"):
+            try:
+                data = json.loads(block.string)
+            except ValueError as e:
+                problems.append(f"{name}: JSON-LD does not parse: {e}")
+                continue
+            bad = [s for s in _json_strings(data) if any(e in s for e in LD_ENTITIES)]
+            if bad:
+                problems.append(f"{name}: HTML entity in JSON-LD: {bad[0][:80]!r}")
+    assert not problems, _report(problems)
+
+
+def test_breadcrumb_lists_link_to_pages_in_the_render(rendered):
+    """Home and About have none; every other page has one: positions 1..n, Home
+    (this update's index) first, the page itself last, each URL a file in the
+    render and each #fragment an id on that page."""
+    r, base, problems = rendered, _site_base(rendered), []
+    for name in _all_pages(r):
+        lists = [d for d in _json_ld(r, name) if d.get("@type") == "BreadcrumbList"]
+        if name in ("index.html", "about.html"):
+            if lists:
+                problems.append(f"{name}: has a BreadcrumbList")
+            continue
+        if len(lists) != 1:
+            problems.append(f"{name}: {len(lists)} BreadcrumbLists")
+            continue
+        items = lists[0]["itemListElement"]
+        if [i["position"] for i in items] != list(range(1, len(items) + 1)):
+            problems.append(f"{name}: positions {[i['position'] for i in items]}")
+        urls = [i["item"] for i in items]
+        if urls[0] != f"{base}/index.html" or urls[-1] != f"{base}/{name}":
+            problems.append(f"{name}: crumbs run {urls[0]} .. {urls[-1]}")
+        for url in urls:
+            page, _, fragment = url.partition("#")
+            target = page[len(base) + 1:] if page.startswith(base + "/") else ""
+            if not target or not (r.out / target).is_file():
+                problems.append(f"{name}: crumb {url} names no page in the render")
+            elif fragment and r.soup(target).find(id=fragment) is None:
+                problems.append(f"{name}: crumb {url}: no id {fragment!r} on {target}")
+    assert not problems, _report(problems)
+
+
+# page -> its BreadcrumbList URLs, written out by hand. The last is the page's own
+# URL: its canonical and og:url. Trial pages keep the apostrophe in their file
+# name, build pages drop it, '/' in a boss name becomes '-'.
+FIXTURE_URLS = {
+    "kyne's-aegis.html": [
+        "https://esobuild.com/u51/index.html",
+        "https://esobuild.com/u51/kyne's-aegis.html",
+    ],
+    "kynes-aegis-lord-falgravn-ass-shadow-siphon-perfected-slivers-of-the-null-arca-savage-werewolf.html": [
+        "https://esobuild.com/u51/index.html",
+        "https://esobuild.com/u51/kyne's-aegis.html",
+        "https://esobuild.com/u51/kyne's-aegis.html#lord-falgravn",
+        "https://esobuild.com/u51/kynes-aegis-lord-falgravn-ass-shadow-siphon-perfected-slivers-of-the-null-arca-savage-werewolf.html",
+    ],
+    "maw-of-lorkhaj-zhajhassa-the-forgotten-ardent-draconic-earthen-perfected-lucent-echoes-powerful-assault.html": [
+        "https://esobuild.com/u51/index.html",
+        "https://esobuild.com/u51/maw-of-lorkhaj.html",
+        "https://esobuild.com/u51/maw-of-lorkhaj.html#zhajhassa-the-forgotten",
+        "https://esobuild.com/u51/maw-of-lorkhaj-zhajhassa-the-forgotten-ardent-draconic-earthen-perfected-lucent-echoes-powerful-assault.html",
+    ],
+    "lucent-citadel-zilyesset---count-ryelaz-ardent-draconic-earthen-roar-of-alkosh-zens-redress.html": [
+        "https://esobuild.com/u51/index.html",
+        "https://esobuild.com/u51/lucent-citadel.html",
+        "https://esobuild.com/u51/lucent-citadel.html#zilyesset---count-ryelaz",
+        "https://esobuild.com/u51/lucent-citadel-zilyesset---count-ryelaz-ardent-draconic-earthen-roar-of-alkosh-zens-redress.html",
+    ],
+    "tldr-ardent-draconic-earthen-roar-of-alkosh-zens-redress.html": [
+        "https://esobuild.com/u51/index.html",
+        "https://esobuild.com/u51/tldr-top-builds.html",
+        "https://esobuild.com/u51/tldr-ardent-draconic-earthen-roar-of-alkosh-zens-redress.html",
+    ],
+    "tldr-top-builds.html": [
+        "https://esobuild.com/u51/index.html",
+        "https://esobuild.com/u51/tldr-top-builds.html",
+    ],
+}
+
+
+@pytest.mark.parametrize("filename", sorted(FIXTURE_URLS))
+def test_fixture_page_urls(fixture_render, filename):
+    crumbs = FIXTURE_URLS[filename]
+    soup = fixture_render.soup(filename)
+    assert [t.get("href") for t in soup.find_all("link", rel="canonical")] == [crumbs[-1]]
+    assert _meta(soup, "property", "og:url") == crumbs[-1]
+    lists = [d for d in _json_ld(fixture_render, filename) if d["@type"] == "BreadcrumbList"]
+    assert [i["item"] for i in lists[0]["itemListElement"]] == crumbs
+
+
+def test_a_dev_render_uses_the_github_io_base(tmp_path):
+    """An output path containing 'dev' makes a dev render: its canonicals, og:url,
+    breadcrumbs, WebSite JSON-LD, sitemap and robots.txt all use the github.io
+    project base."""
+    path, update = _dataset("fixture")
+    r = _render("dev", path, tmp_path / "output-dev" / update, update, detect_develop=True)
+    assert r.pg.is_develop
+    assert _site_base(r) == "https://brainsnorkel.github.io/eso-build-o-rama/u51"
+    assert _meta(r.soup("about.html"), "property", "og:url") == \
+        "https://brainsnorkel.github.io/eso-build-o-rama/u51/about.html"
+    problems = _url_problems(r) + _sitemap_problems(r)
+    assert not problems, _report(problems)
+    crumbs = [d for d in _json_ld(r, "tldr-top-builds.html") if d["@type"] == "BreadcrumbList"]
+    assert crumbs[0]["itemListElement"][0]["item"] == "https://brainsnorkel.github.io/eso-build-o-rama/u51/index.html"
+
+
+def test_a_page_without_page_url_has_no_canonical_or_og_url(tmp_path):
+    """No page_url in the context: neither tag, rather than a wrong one."""
+    pg = _gen(tmp_path, write_cards=False)
+    soup = BeautifulSoup(pg.env.from_string('{% extends "base.html" %}').render(**pg._get_common_context()),
+                         "html.parser")
+    assert soup.find("link", rel="canonical") is None
+    assert soup.find("meta", attrs={"property": "og:url"}) is None
+    ld = [json.loads(t.string) for t in soup.find_all("script", type="application/ld+json")]
+    assert [(d["@type"], d["url"]) for d in ld] == [("WebSite", "https://esobuild.com/")]
+
+
+@pytest.mark.parametrize("mundus", ["The Thief", ""])
+def test_howto_is_valid_json_without_sets_bars_or_mundus(fixture_render, tmp_path, mundus):
+    """No fixture build lacks all of these, so one is stripped. A mundus after an
+    empty set list was a ',{' with nothing before it in the hand-built JSON."""
+    original = fixture_render.builds[0]
+    build = copy.copy(original)
+    build.sets = []
+    build.best_player = copy.copy(original.best_player)
+    build.best_player.mundus = mundus
+    build.best_player.abilities_bar1 = []
+    build.best_player.abilities_bar2 = []
+    page = Path(_gen(tmp_path, write_cards=False).generate_build_page(build, "unknown"))
+    blocks = JSON_LD_RE.findall(page.read_text(encoding="utf-8"))
+    howto = [d for d in map(json.loads, blocks) if d["@type"] == "HowTo"]
+    assert len(howto) == 1
+    assert howto[0]["supply"] == ([{"@type": "HowToSupply", "name": f"{mundus} Mundus Stone"}] if mundus else [])
+    assert [s["name"] for s in howto[0]["step"]] == ["Equip Gear Sets"]
+
+
+HOSTILE = "X</script><script>alert(1)</script><!--\"\\\n &'Y"
+
+
+def test_json_ld_keeps_hostile_names_inside_its_script(fixture_render, tmp_path):
+    """Boss, set, mundus and ability names come from ESO Logs. tojson escapes <, >,
+    & and ' so a name cannot close the JSON-LD script early; json.dumps|safe would
+    let '</script>' through."""
+    original = fixture_render.builds[0]
+    build = copy.copy(original)
+    build.boss_name = f"Boss {HOSTILE}"
+    build.sets = [f"Set {HOSTILE}"] + list(original.sets[1:])
+    bp = build.best_player = copy.copy(original.best_player)
+    bp.mundus = f"Mundus {HOSTILE}"
+    bp.abilities_bar1 = [copy.copy(a) for a in original.best_player.abilities_bar1]
+    bp.abilities_bar1[0].ability_name = f"Skill {HOSTILE}"
+    text = Path(_gen(tmp_path, write_cards=False).generate_build_page(build, "unknown")).read_text(encoding="utf-8")
+    assert "<script>alert(1)" not in text
+    blocks = JSON_LD_RE.findall(text)
+    assert len(blocks) == 3  # WebSite, BreadcrumbList, HowTo
+    assert not any("</script" in b.lower() or "<!--" in b for b in blocks)
+    decoded = [s for b in blocks for s in _json_strings(json.loads(b))]
+    for value in (f"Boss {HOSTILE}", f"Set {HOSTILE} Gear Set", f"Mundus {HOSTILE} Mundus Stone"):
+        assert value in decoded
+    assert any(f"Skill {HOSTILE}" in s for s in decoded)

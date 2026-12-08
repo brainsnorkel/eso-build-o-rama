@@ -2,17 +2,17 @@
 
 {% block title %}About - ESOBuild.com{% if is_develop %} [DEV]{% endif %}{% endblock %}
 
-{% block meta_description %}Learn about ESOBuild.com - the comprehensive Elder Scrolls Online trial build database powered by real ESO Logs data.{% endblock %}
+{% block meta_description %}Learn about ESOBuild.com - the most common Elder Scrolls Online trial builds in top-ranked ESO Logs reports{% if update_label %} for {{ update_label }}{% endif %}.{% endblock %}
 
 {% block keywords %}about esobuild, ESO build database, Elder Scrolls Online builds, ESO Logs integration{% endblock %}
 
 {% block og_title %}About ESOBuild.com{% endblock %}
 
-{% block og_description %}Learn about ESOBuild.com - the comprehensive Elder Scrolls Online trial build database powered by real ESO Logs data.{% endblock %}
+{% block og_description %}Learn about ESOBuild.com - the most common Elder Scrolls Online trial builds in top-ranked ESO Logs reports{% if update_label %} for {{ update_label }}{% endif %}.{% endblock %}
 
 {% block twitter_title %}About ESOBuild.com{% endblock %}
 
-{% block twitter_description %}Learn about ESOBuild.com - the comprehensive ESO trial build database.{% endblock %}
+{% block twitter_description %}How ESOBuild.com finds the most common ESO trial builds in top-ranked ESO Logs reports.{% endblock %}
 
 {% block page_styles %}
         .about-hero {
@@ -68,54 +68,66 @@
 <div class="card">
     <div class="prose">
         <p>
-            ESOBuild is built by <strong>@brainsnorkel</strong> (my ESO PC NA handle and GitHub account name). Let me know in game mail if you find this site useful. If you find a problem, or have suggestions, then open an issue in {{ m.ext_link('https://github.com/brainsnorkel/eso-build-o-rama/issues', 'GitHub') }}.
+            ESOBuild is built by <strong>@brainsnorkel</strong> (my ESO PC NA handle and GitHub account name). Let me know by in-game mail if you find this site useful. If you find a problem or have suggestions, open an issue on {{ m.ext_link('https://github.com/brainsnorkel/eso-build-o-rama/issues', 'GitHub') }}.
         </p>
 
         <h2>How it works</h2>
         <p>
             To this tool, a "build" is a unique combination of three subclasses
-            (skill lines) and two "5-piece" gear sets with 4 or more pieces
+            (skill lines) and two gear sets with 4 or more pieces
             of each equipped. Yes, this is a simplifying assumption.
+            Skill lines are read from the abilities on the player's bars. When the bars show fewer than three class lines,
+            the rest are filled in from the player's own class and shown dotted.
             Build tables also show the top player's mythic beside the two signature sets,
             but the mythic is not part of what makes a build.
-            This is not a "how to" make a build site. You will need to use other sources to
-            determine the appropriate CPs, food, potions, (prebuff conditions) and skill rotations if you want to replicate
+            This is not a how-to site. You will need other sources for CP, food, potions, pre-buffs and skill rotations if you want to replicate
             the performance of a build you find here. The in-game handles of the players who used the builds are provided for each build,
-            so you can always politely ask for assistance in game.
+            so you can always (politely) ask for tips in game. Players that ESO Logs anonymises show as "Anonymous" and a number.
         </p>
         <p>
-            ESO Build scans the top-ranked trial reports that have logs using the ESO Logs API.
-            Player gear and subclass information is extracted from leaderboard report boss fights to identify the most frequently-seen combinations in top reports. Arguably, this is "the meta" for each fight.
-            This approach might not end up selecting the highest DPS if they have a unique build.
+            ESOBuild.com uses the ESO Logs API to find the top-ranked (fastest) runs of each trial's final boss, and scans those reports.
+            Player gear and subclass information is taken from each boss fight in these reports (the fastest kill of each boss) to find the most frequently seen combinations. Arguably, this is "the meta" for each fight.
+            Most trials also have a Trash Builds section: DPS builds only, from up to two trash pulls in each report.
+            This approach can miss the highest-DPS player if their build is unique.
             Note that ESOBuild.com is way better at finding DPS builds than healers and tanks.
-            Lower proportions of healers and tanks than dps, and the large number of viable subclass options in high-end content,
-            makes it hard to find common tank and healer builds from this small sample.
-            If no healers or tanks are found that match the criteria, ESOBuild.com will throw its hands in the air and find one or two to display anyway,
-            from the highest ranked report with that has players with that role.
+            Lower proportions of healers and tanks than DPS, and the large number of viable subclass options in high-end content,
+            make it hard to find common tank and healer builds from this small sample.
+            If no healer or tank build for a fight meets the criteria, ESOBuild.com will throw its hands in the air and show up to two players
+            in that role from one of the scanned reports anyway, each listed as a single entry.
         </p>
         <p>
-            The <a href="tldr-top-builds.html">Top Builds</a> page is generated from the most frequently-seen (high-scoring) builds for each trial,
-            but only from Sunspire and later trials.
+            {% if update_label %}These pages cover {{ update_label }} only. {% endif %}The 12 reports are the top-ranked runs of the whole update so far,
+            so some can be weeks old. While an update is current, one trial is rescanned every hour, so each trial is normally refreshed at least once a day.
+            {%- if updates_page_url %} Builds from other updates are on the <a href="{{ updates_page_url }}">updates page</a>.{% endif %}
+        </p>
+        <p>
+            The <a href="tldr-top-builds.html">Top Builds</a> page pools Sunspire and later trials and lists the five most-seen builds for each role
+            (and for trash), ranked by their total entries across those trials.
         </p>
 
         <h2>Build requirements</h2>
         <p>
-            A build is considered "common" and included in our report if it appears:
+            A build is considered "common" and shown here if it appears:
         </p>
         <ul>
             <li><strong>5 or more times</strong> for DPS builds</li>
             <li><strong>2 or more times</strong> for healer and tank builds</li>
         </ul>
         <p>
-            Each appearance is one player in one fight of the 12 top-ranked reports, so a player who used the build in several of them counts each time. The tables show these appearances as entries, with the number of different players and reports they come from.
+            If no DPS build for a fight reaches 5, the most-seen DPS builds for that fight are shown anyway; for healers and tanks, see the fallback above.
+        </p>
+        <p>
+            Each appearance is one player in one fight of the 12 top-ranked reports, so a player who used the build in several of them counts each time.
+            The tables show how many different players and reports a build comes from, and its number of entries when a player appears more than once.
+            The figure beside each player is DPS, or HPS for healers and CPM (casts per minute) for tanks.
         </p>
 
         <h2>Data source</h2>
         <p>
             All build data comes from {{ m.ext_link('https://www.esologs.com', 'ESO Logs') }},
-            the preeminent encounterlog analysis site for Elder Scrolls Online. If you are uploading encounter logs to esologs.com, I recommend uploading with
-            {{ m.ext_link('https://github.com/sheumais/logs', 'ESO Log Tool by sheumais') }}. It provides much better upload speed than the esologs.com client,
-            and many helpful features like script enumeration for scribed abilities and improved stack tracking for many sets and buffs/debuffs.
+            the preeminent encounter log analysis site for Elder Scrolls Online. If you are uploading encounter logs to esologs.com, I recommend
+            {{ m.ext_link('https://github.com/sheumais/logs', 'ESO Log Tool by sheumais') }}. It splits logs much faster and uses far less memory than the official uploader,
+            and fixes logs before upload: scribed skills show their scripts, and Touch of Z'en and Bahsei's debuff stacks are tracked.
         </p>
 
         <h2>Links and resources</h2>
@@ -127,7 +139,7 @@
                 {{ m.ext_link('https://en.uesp.net/wiki/Online:Online', 'UESP.net ESO Wiki') }} &mdash; Ability, set and item reference
             </li>
             <li>
-                {{ m.ext_link('https://eso-hub.com', 'ESO-Hub.com') }} &mdash; Gear and set tooltips on build pages
+                {{ m.ext_link('https://eso-hub.com', 'ESO-Hub.com') }} &mdash; Set tooltips, and set and mundus stone pages
             </li>
             <li>
                 {{ m.ext_link('https://www.esoui.com/downloads/info2241-LibSets.html', 'LibSets by Baertram') }} &mdash; Comprehensive set data for ESO
@@ -145,10 +157,10 @@
                 {{ m.ext_link('https://github.com/sheumais/esoskillbarbuilder', 'ESO SkillBar Builder by sheumais') }} &mdash; the original ability icon collection
             </li>
             <li>
-                {{ m.ext_link('https://github.com/sheumais/logs', 'ESO Log Tool by sheumais') }} &mdash; encounterlog uploader. Faster esologs.com uploads with many enhancements over the default client.
+                {{ m.ext_link('https://github.com/sheumais/logs', 'ESO Log Tool by sheumais') }} &mdash; encounter log uploader with much faster log splitting than the official uploader and fixes such as scripts on scribed skills; also the source of this site's enchantment names.
             </li>
             <li>
-                {{ m.ext_link('https://www.skinnycheeks.gg', 'Skinny Cheeks') }} &mdash; Excellent build advice with references and advice for CP, race, food, and potions
+                {{ m.ext_link('https://www.skinnycheeks.gg', 'Skinny Cheeks') }} &mdash; Excellent DPS build guides, with advice on CP, race, food and potions
             </li>
             <li>
                 {{ m.ext_link('https://www.elderscrollsonline.com/en-us/home', 'Official ESO Site') }} &mdash; The Elder Scrolls Online Game

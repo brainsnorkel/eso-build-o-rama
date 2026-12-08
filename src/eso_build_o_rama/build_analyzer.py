@@ -7,7 +7,7 @@ import logging
 from typing import Dict, List, Optional, Tuple, Any
 from collections import defaultdict, Counter
 
-from .models import PlayerBuild, CommonBuild, TrialReport
+from .models import PlayerBuild, CommonBuild, TrialReport, countable_players
 from .subclass_analyzer import ESOSubclassAnalyzer
 
 logger = logging.getLogger(__name__)
@@ -349,11 +349,47 @@ class BuildAnalyzer:
         
         return dict(set_counts)
     
+    # Top Builds draws on Sunspire (trial 12) and the trials after it.
+    TOP_BUILDS_MIN_TRIAL_ID = 12
+
+    @staticmethod
+    def _trial_ids() -> Dict[str, int]:
+        import json
+        from pathlib import Path
+        trials_file = Path(__file__).parent.parent.parent / 'data' / 'trials.json'
+        with open(trials_file, 'r') as f:
+            trial_data = json.load(f)
+        return {trial['name']: trial['id'] for trial in trial_data['trials']}
+
+    def top_builds_trials(self, all_builds: List[CommonBuild]) -> List[str]:
+        """The trials Top Builds draws on (those with builds), oldest first."""
+        ids = self._trial_ids()
+        names = {b.trial_name for b in all_builds
+                 if ids.get(b.trial_name, 0) >= self.TOP_BUILDS_MIN_TRIAL_ID}
+        return sorted(names, key=lambda t: (ids[t], t))
+
+    @staticmethod
+    def _distinct_counts(builds: List[CommonBuild]) -> Tuple[int, int]:
+        """(players, reports) across one build's per-boss parts, each counted once.
+
+        A report covers a whole trial run, so it appears under every boss it
+        cleared, and a player under every boss they fought; summing the parts
+        counts them again for each boss. Without a whole player list for every
+        part (models.countable_players) the players are not counted (0) and the
+        reports are summed as before."""
+        lists = [countable_players(b) for b in builds]
+        if not lists or not all(lists):
+            return 0, sum(b.report_count for b in builds)
+        players = [p for ps in lists for p in ps]
+        return (len({p.identity_key() for p in players}),
+                len({p.report_code or f"?{p.identity_key()}" for p in players}))
+
     def aggregate_builds_across_trials(self, all_builds: List[CommonBuild]) -> Dict[str, List[CommonBuild]]:
         """
         Aggregate builds across all trials by role and build signature.
         Returns up to 5 most common builds per role, plus trash builds.
         Only includes builds from Sunspire (trial 12) onward.
+        Each build's trials_appeared_in lists its trials newest first.
         
         Args:
             all_builds: List of all CommonBuild objects from all trials
@@ -364,17 +400,10 @@ class BuildAnalyzer:
         logger.info(f"Aggregating {len(all_builds)} builds across all trials")
         
         # Load trial data to get trial IDs for filtering
-        import json
-        from pathlib import Path
-        trials_file = Path(__file__).parent.parent.parent / 'data' / 'trials.json'
-        with open(trials_file, 'r') as f:
-            trial_data = json.load(f)
-        
-        # Create a mapping of trial name to ID
-        trial_id_map = {trial['name']: trial['id'] for trial in trial_data['trials']}
-        
+        trial_id_map = self._trial_ids()
+
         # Filter to only include trials from Sunspire (trial 12) onward
-        MIN_TRIAL_ID = 12
+        MIN_TRIAL_ID = self.TOP_BUILDS_MIN_TRIAL_ID
         filtered_builds = []
         for build in all_builds:
             trial_id = trial_id_map.get(build.trial_name, 0)
@@ -417,10 +446,12 @@ class BuildAnalyzer:
             for build_slug, builds in builds_by_slug.items():
                 # Aggregate data across trials
                 total_players = sum(build.count for build in builds)
-                total_reports = sum(build.report_count for build in builds)
+                unique_players, total_reports = self._distinct_counts(builds)
                 
-                # Collect all trials where this build appears
-                trials_appeared = list(set(build.trial_name for build in builds))
+                # Collect all trials where this build appears, newest first (a set's
+                # order changes from run to run, and the social card shows this list)
+                trials_appeared = sorted({build.trial_name for build in builds},
+                                         key=lambda t: (-trial_id_map.get(t, 0), t))
                 
                 # Find the highest metric player across all trials
                 best_player = None
@@ -451,7 +482,8 @@ class BuildAnalyzer:
                         fight_id=best_player_build.fight_id,      # Use original fight ID for linking
                         update_version=builds[0].update_version,
                         trials_appeared_in=trials_appeared,
-                        is_aggregated=True
+                        is_aggregated=True,
+                        unique_players=unique_players,
                     )
                     aggregated_builds.append(aggregated_build)
             
@@ -481,10 +513,11 @@ class BuildAnalyzer:
                 for build_slug, builds in builds_by_slug.items():
                     # Aggregate data across trials
                     total_players = sum(build.count for build in builds)
-                    total_reports = sum(build.report_count for build in builds)
+                    unique_players, total_reports = self._distinct_counts(builds)
                     
-                    # Collect all trials where this build appears
-                    trials_appeared = list(set(build.trial_name for build in builds))
+                    # Collect all trials where this build appears, newest first
+                    trials_appeared = sorted({build.trial_name for build in builds},
+                                             key=lambda t: (-trial_id_map.get(t, 0), t))
                     
                     # Find the highest metric player across all trials
                     best_player = None
@@ -514,7 +547,8 @@ class BuildAnalyzer:
                             fight_id=best_player_build.fight_id,      # Use original fight ID for linking
                             update_version=builds[0].update_version,
                             trials_appeared_in=trials_appeared,
-                            is_aggregated=True
+                            is_aggregated=True,
+                            unique_players=unique_players,
                         )
                         aggregated_trash_builds.append(aggregated_build)
                 

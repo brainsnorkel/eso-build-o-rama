@@ -268,7 +268,7 @@ class DataStore:
                 subclasses=data.get("subclasses", []),
                 subclasses_padded=data.get("subclasses_padded", []),
                 sets=data.get("sets", []),
-                count=data.get("count", 0),
+                count=data.get("count", 0),     # if missing, CommonBuild counts the stored players
                 report_count=data.get("report_count", 0),
                 trial_name=data.get("trial_name", ""),
                 boss_name=data.get("boss_name", ""),
@@ -312,9 +312,13 @@ class DataStore:
             "subclasses_padded": player.subclasses_padded,
             "sets_equipped": player.sets_equipped,
             "mundus": player.mundus,
+            # None = never checked; [] = checked, no always-on mastery seen
+            "class_masteries": player.class_masteries,
             "champion_points": player.champion_points,
             "report_code": player.report_code,
             "fight_id": player.fight_id,
+            "fight_start_time": player.fight_start_time,
+            "fight_end_time": player.fight_end_time,
             "fight_name": player.fight_name,
             "trial_name": player.trial_name,
             "boss_name": player.boss_name,
@@ -363,9 +367,14 @@ class DataStore:
                 subclasses_padded=data.get("subclasses_padded", []),
                 sets_equipped=data.get("sets_equipped", {}),
                 mundus=data.get("mundus", ""),
+                # Absent before masteries were read (u48-u51 builds.json): None = not checked
+                class_masteries=(list(data["class_masteries"])
+                                 if isinstance(data.get("class_masteries"), list) else None),
                 champion_points=data.get("champion_points", []),
                 report_code=data.get("report_code", ""),
                 fight_id=data.get("fight_id", 0),
+                fight_start_time=data.get("fight_start_time"),
+                fight_end_time=data.get("fight_end_time"),
                 fight_name=data.get("fight_name", ""),
                 trial_name=data.get("trial_name", ""),
                 boss_name=data.get("boss_name", ""),

@@ -374,7 +374,6 @@ jobs:
         env:
           ESOLOGS_ID: ${{ secrets.ESOLOGS_ID }}
           ESOLOGS_SECRET: ${{ secrets.ESOLOGS_SECRET }}
-          SKIP_SOCIAL_PREVIEW_GENERATION: 'true'
         run: |
           UPDATE_VERSION="${{ steps.update.outputs.update_version }}"
           UPDATE_DIR="${{ steps.update.outputs.update_dir }}"
@@ -408,11 +407,9 @@ jobs:
           mkdir -p "${UPDATE_DIR}/static/icons"
           cp -r static/icons/* "${UPDATE_DIR}/static/icons/"
           
-          # Note: We do NOT copy static/* to output/static/ because:
-          # - Social preview PNGs are pre-optimized and committed to output/static/
-          # - Trial backgrounds, banners, etc. are already in output/static/ from repo
-          # - The workflow generates fresh (larger) social previews in static/ but we ignore them
-          # - This preserves the optimized 167KB files instead of 240KB unoptimized
+          # Note: We do NOT copy static/* here. The scan already copied static/ into
+          # the update's own static/ (without social-backgrounds/, the cards' source
+          # art) and drew each page's social card into the update's cards/.
       
       - name: Validate builds.json before deployment
         if: inputs.deploy_only != true

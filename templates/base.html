@@ -19,7 +19,12 @@
     <meta property="og:image:height" content="630">
     <meta property="og:image:alt" content="{% block og_image_alt %}{{ social_image_alt|default('ESOBuild.com - Meta Build Explorer') }}{% endblock %}">
     {%- endif %}
-    <meta property="og:url" content="{% block og_url %}{{ request.url if request else 'https://brainsnorkel.github.io/eso-build-o-rama/' }}{% endblock %}">
+    {#- page_url: the page's own absolute URL (page_generator._page_context), also
+        its canonical and its sitemap <loc>; with none, neither tag rather than a
+        wrong one. #}
+    {%- if page_url %}
+    <meta property="og:url" content="{{ page_url }}">
+    {%- endif %}
     <meta property="og:site_name" content="ESOBuild.com">
 
     <!-- Twitter Card -->
@@ -39,8 +44,9 @@
     <meta name="theme-color" content="{% if is_develop %}#f39c12{% else %}#11998e{% endif %}">
     <meta name="keywords" content="{% block keywords %}ESO, Elder Scrolls Online, builds, trial builds, gear sets, meta builds, ESO Logs, PvE builds, DPS builds, tank builds, healer builds{% endblock %}">
 
-    <!-- Canonical URL -->
-    <link rel="canonical" href="{% block canonical_url %}{% if is_develop %}https://brainsnorkel.github.io/eso-build-o-rama/index.html{% else %}https://esobuild.com/index.html{% endif %}{% endblock %}">
+    {%- if page_url %}
+    <link rel="canonical" href="{{ page_url }}">
+    {%- endif %}
 
     <!-- ESO-Hub Tooltips -->
     <link rel="stylesheet" href="https://eso-hub.com/css/external/tooltips.css">
@@ -49,21 +55,26 @@
     <title>{% block title %}ESO Meta Build Explorer{% if is_develop %} [DEV]{% endif %}{% endblock %}</title>
 
     <!-- Structured Data (JSON-LD) -->
-    <script type="application/ld+json">
-    {
-      "@context": "https://schema.org",
-      "@type": "WebSite",
-      "name": "ESOBuild.com",
-      "alternateName": "ESO Meta Build Explorer",
-      "url": "{% if is_develop %}https://brainsnorkel.github.io/eso-build-o-rama/{% else %}https://esobuild.com/{% endif %}",
-      "description": "Discover the most effective ESO builds from top-performing players. Explore meta builds, gear sets, and strategies for all trials based on real data from ESO Logs.",
-      "about": {
-        "@type": "VideoGame",
-        "name": "The Elder Scrolls Online",
-        "gamePlatform": ["PC", "PlayStation", "Xbox"]
-      }
-    }
-    </script>
+    {#- JSON-LD is built as data and serialised with tojson: always valid JSON, and
+        no HTML entities (autoescape has no place inside a script). site_root_url:
+        the site's root, not the update's (page_generator._site_root). #}
+    <script type="application/ld+json">{{ {
+      '@context': 'https://schema.org',
+      '@type': 'WebSite',
+      'name': 'ESOBuild.com',
+      'alternateName': 'ESO Meta Build Explorer',
+      'url': site_root_url,
+      'description': 'Discover the most effective ESO builds from top-performing players. Explore meta builds, gear sets, and strategies for all trials based on real data from ESO Logs.',
+      'about': {'@type': 'VideoGame', 'name': 'The Elder Scrolls Online', 'gamePlatform': ['PC', 'PlayStation', 'Xbox']},
+    }|tojson }}</script>
+    {#- breadcrumbs: (name, absolute URL) pairs, Home first and this page last. #}
+    {%- if breadcrumbs %}
+    {%- set crumbs = [] %}
+    {%- for name, url in breadcrumbs %}
+    {%- set _ = crumbs.append({'@type': 'ListItem', 'position': loop.index, 'name': name, 'item': url}) %}
+    {%- endfor %}
+    <script type="application/ld+json">{{ {'@context': 'https://schema.org', '@type': 'BreadcrumbList', 'itemListElement': crumbs}|tojson }}</script>
+    {%- endif %}
     {% block structured_data %}{% endblock %}
     <style>
         /* Design tokens (light theme). Every text token is >= 4.5:1 (WCAG 2.x) on --bg,

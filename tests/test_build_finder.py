@@ -199,9 +199,9 @@ def test_rows_role_is_lowercased(gen):
     assert gen._build_finder_rows([build])[0]["role"] == "dps"
 
 
-def test_rows_trial_slug_keeps_apostrophes(gen):
+def test_rows_trial_href_keeps_apostrophes(gen):
     row = gen._build_finder_rows([make_build("Kyne's Aegis", "Yandir the Butcher")])[0]
-    assert row["trial_slug"] == "kyne's-aegis"
+    assert row["trial_href"] == "kyne's-aegis.html"
 
 
 def test_rows_build_url_strips_apostrophes(gen):
@@ -384,7 +384,7 @@ def test_generate_all_pages_trial_links_and_entry_points_exist(gen, tmp_path):
     rows = gen._build_finder_rows(builds)
     assert len(rows) == 2
     for row in rows:
-        assert (tmp_path / f"{row['trial_slug']}.html").exists(), row["trial_slug"]
+        assert (tmp_path / row["trial_href"]).exists(), row["trial_href"]
 
     home = BeautifulSoup((tmp_path / "index.html").read_text(encoding="utf-8"), "html.parser")
     assert home.find("a", href="build-finder.html") is not None

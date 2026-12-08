@@ -349,8 +349,8 @@ EOF
 ```
 
 **Expected Results**:
-- ✅ WebSite schema on home page with correct URL
-- ✅ BreadcrumbList on all pages with correct hierarchy
+- ✅ WebSite schema on every update page, its URL the site root (`https://esobuild.com/`)
+- ✅ BreadcrumbList on trial, Top Builds (`tldr-top-builds.html`), build, aggregated build (`tldr-<build_slug>.html`) and Build Finder pages, none on home and about; the first crumb is the update's `index.html`
 - ✅ HowTo schema on build pages with supplies and steps
 - ✅ VideoGame context references The Elder Scrolls Online
 - ✅ No schema validation errors
@@ -358,23 +358,25 @@ EOF
 
 ### Canonical URL Validation
 
-Verify canonical URLs are set correctly:
+Every page an update renders has one canonical URL, and the rule is:
+canonical == og:url == the page's sitemap `<loc>` == `https://esobuild.com/<update>/<file>`
+(a dev render uses `https://brainsnorkel.github.io/eso-build-o-rama/<update>/<file>`).
+`tests/test_page_render.py` checks this on every page; to look by hand:
 
 ```bash
-# Check canonical tag on home page
-grep 'rel="canonical"' output/index.html
+# Check canonical and og:url on the home page
+grep -E 'rel="canonical"|og:url' output/u51/index.html
 
-# Check canonical on trial page
-grep 'rel="canonical"' output/sunspire.html
+# Check canonical on a trial page
+grep 'rel="canonical"' output/u51/sunspire.html
 
-# Check all canonical URLs use correct domain
-grep -r 'rel="canonical"' output/*.html | grep -c "esobuild.com"
+# List pages without a canonical (should print nothing)
+grep -L 'rel="canonical"' output/u51/*.html
 ```
 
 **Expected Results**:
-- ✅ Every page has a canonical URL
-- ✅ Canonical URLs use correct domain (production or dev)
-- ✅ Canonical URLs match actual page locations
+- ✅ Every update page has exactly one canonical URL and one og:url, the same URL
+- ✅ That URL is the page's own file under the update, as listed in its `sitemap.xml`
 - ✅ No duplicate canonical tags per page
 
 ### Meta Tags Validation

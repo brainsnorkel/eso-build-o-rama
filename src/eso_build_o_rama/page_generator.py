@@ -34,6 +34,12 @@ class PageGenerator:
 
     FINDER_ROLE_ORDER = ["dps", "healer", "tank"]
 
+    # The update's fixed pages: their writers, breadcrumbs and sitemap entries.
+    HOME_FILE = "index.html"
+    ABOUT_FILE = "about.html"
+    FINDER_FILE = "build-finder.html"
+    TOP_BUILDS_FILE = "tldr-top-builds.html"
+
     def __init__(
         self,
         template_dir: str = "templates",
@@ -120,6 +126,41 @@ class PageGenerator:
         if self.update_prefix:
             ctx["update_prefix"] = self.update_prefix
             ctx["updates_page_url"] = "../updates.html"
+        ctx["site_root_url"] = self._site_root() + "/"  # base.html's WebSite JSON-LD
+        return ctx
+
+    def _site_root(self) -> str:
+        """The site's absolute root URL, no update prefix and no trailing slash:
+        the github.io project in dev, esobuild.com otherwise. Read at call time:
+        tests set is_develop after construction."""
+        return (
+            "https://brainsnorkel.github.io/eso-build-o-rama"
+            if self.is_develop
+            else "https://esobuild.com"
+        )
+
+    def _base_url(self) -> str:
+        """This update's absolute base URL, no trailing slash. Canonicals, og:url,
+        JSON-LD breadcrumbs, sitemap.xml and robots.txt all start with it, so a
+        page's canonical is its sitemap <loc>."""
+        root = self._site_root()
+        return f"{root}/{self.update_prefix}" if self.update_prefix else root
+
+    def _page_url(self, filename: str) -> str:
+        """Absolute URL of a page this update writes, from its file name (not
+        percent-encoded, as in the sitemap)."""
+        return f"{self._base_url()}/{filename}"
+
+    def _page_context(
+        self, filename: str, title: Optional[str] = None, *parents: Tuple[str, str]
+    ) -> Dict[str, Any]:
+        """base.html's page_url (canonical and og:url) and, given the page's title,
+        its JSON-LD breadcrumbs: Home (this update's index.html), the parents as
+        (name, file name with optional #anchor), then the page itself."""
+        ctx: Dict[str, Any] = {"page_url": self._page_url(filename)}
+        if title is not None:
+            trail = (("Home", self.HOME_FILE),) + parents + ((title, filename),)
+            ctx["breadcrumbs"] = [(name, self._page_url(href)) for name, href in trail]
         return ctx
 
     def generate_build_page(
@@ -142,17 +183,23 @@ class PageGenerator:
         template = self.env.get_template("build_page.html")
 
         # Prepare data for template
-        trial_slug = build.trial_name.lower().replace(" ", "-")
+        filename = self.build_page_filename(build)
+        trial_page = self.trial_page_filename(build.trial_name)
         context = {
             **self._get_common_context(app_version),
             "build": build,
             "update_version": update_version,
             "best_player": build.best_player,
-            "trial_slug": trial_slug,
+            "trial_href": trial_page,
             "page_title": self._get_page_title(build),
             "meta_description": self._get_meta_description(build),
-            **self._safe_social(self.build_page_filename(build),
-                                lambda: self._build_social(build, self.build_page_filename(build))),
+            **self._safe_social(filename, lambda: self._build_social(build, filename)),
+            **self._page_context(
+                filename,
+                build.get_display_name(),
+                (build.trial_name, trial_page),
+                (build.boss_name, f"{trial_page}#{self._boss_anchor(build.boss_name)}"),
+            ),
         }
 
         # Debug: Check DPS value being passed to template
@@ -165,7 +212,7 @@ class PageGenerator:
         html = template.render(**context)
 
         # Generate filename with trial and boss (no version prefix)
-        filepath = self.output_dir / self.build_page_filename(build)
+        filepath = self.output_dir / filename
 
         # Write file
         filepath.write_text(html, encoding="utf-8")
@@ -185,6 +232,12 @@ class PageGenerator:
             .replace("/", "-")
         )
         return f"{trial_slug}-{boss_slug}-{build.build_slug}.html"
+
+    @staticmethod
+    def trial_page_filename(trial_name: str) -> str:
+        """Return the trial page filename. Unlike build pages it keeps apostrophes
+        (kyne's-aegis.html): renaming would move live URLs."""
+        return f"{trial_name.lower().replace(' ', '-')}.html"
 
     def generate_home_page(
         self,
@@ -254,7 +307,6 @@ class PageGenerator:
             else:
                 top_build = None
 
-            trial_slug = trial_name.lower().replace(" ", "-")
             trial_id = trial_id_map.get(trial_name, 0)  # Default to 0 if not found
 
             # Get last updated time from trials_metadata
@@ -265,7 +317,7 @@ class PageGenerator:
             trials.append(
                 {
                     "name": trial_name,
-                    "slug": trial_slug,
+                    "href": self.trial_page_filename(trial_name),
                     "top_build": top_build,
                     "id": trial_id,
                     "last_updated": last_updated,
@@ -295,12 +347,13 @@ class PageGenerator:
                 ),
                 trials=sum(1 for t in trials if t["has_data"]),
             ),
+            **self._page_context(self.HOME_FILE),
             "aggregated_builds": aggregated_builds,
         }
         html = template.render(**context)
 
         # Write file
-        filepath = self.output_dir / "index.html"
+        filepath = self.output_dir / self.HOME_FILE
         filepath.write_text(html, encoding="utf-8")
 
         logger.info(f"Generated home page: {filepath}")
@@ -385,17 +438,18 @@ class PageGenerator:
         template = self.env.get_template("trial.html")
 
         # Render template
+        filename = self.trial_page_filename(trial_name)
         context = {
             **self._get_common_context(app_version),
             "trial_name": trial_name,
             "bosses": sorted_bosses,
             **self._safe_social(trial_name, lambda: self._trial_social(trial_name, sorted_bosses)),
+            **self._page_context(filename, trial_name),
         }
         html = template.render(**context)
 
         # Write file
-        trial_slug = trial_name.lower().replace(" ", "-")
-        filepath = self.output_dir / f"{trial_slug}.html"
+        filepath = self.output_dir / filename
         filepath.write_text(html, encoding="utf-8")
 
         logger.info(f"Generated trial page: {filepath}")
@@ -420,11 +474,12 @@ class PageGenerator:
         context = {
             **self._get_common_context(app_version),
             **self._site_social("about", "about"),
+            **self._page_context(self.ABOUT_FILE),
         }
         html = template.render(**context)
 
         # Write file
-        filepath = self.output_dir / "about.html"
+        filepath = self.output_dir / self.ABOUT_FILE
         filepath.write_text(html, encoding="utf-8")
 
         logger.info(f"Generated about page: {filepath}")
@@ -471,7 +526,7 @@ class PageGenerator:
             rows.append(
                 {
                     "trial_name": build.trial_name,
-                    "trial_slug": build.trial_name.lower().replace(" ", "-"),
+                    "trial_href": self.trial_page_filename(build.trial_name),
                     "boss_name": build.boss_name,
                     "is_trash": build.boss_name == "Trash Builds",
                     "role": role,
@@ -546,10 +601,11 @@ class PageGenerator:
                 "finder", "build-finder", builds=len(rows), classes=len(CLASS_SKILL_LINES),
                 roles=len(self.FINDER_ROLE_ORDER),
             ),
+            **self._page_context(self.FINDER_FILE, "Build Finder"),
         }
         html = template.render(**context)
 
-        filepath = self.output_dir / "build-finder.html"
+        filepath = self.output_dir / self.FINDER_FILE
         filepath.write_text(html, encoding="utf-8")
 
         logger.info(f"Generated Build Finder page with {len(rows)} rows: {filepath}")
@@ -694,6 +750,7 @@ class PageGenerator:
                 trials=len(scope_trials) or None,
                 scope=scope,
             ),
+            **self._page_context(self.TOP_BUILDS_FILE, "Top Builds"),
             "hide_download_button": csv_filename
             is None,  # Hide only if CSV wasn't generated
             "csv_filename": csv_filename,  # Special CSV filename for TL;DR page
@@ -701,7 +758,7 @@ class PageGenerator:
         html = template.render(**context)
 
         # Write file
-        filepath = self.output_dir / "tldr-top-builds.html"
+        filepath = self.output_dir / self.TOP_BUILDS_FILE
         filepath.write_text(html, encoding="utf-8")
 
         logger.info(f"Generated TL;DR summary page: {filepath}")
@@ -727,17 +784,20 @@ class PageGenerator:
         template = self.env.get_template("build_page.html")
 
         # Prepare data for template
+        filename = f"tldr-{build.build_slug}.html"
         context = {
             **self._get_common_context(app_version),
             "build": build,
             "update_version": update_version,
             "best_player": build.best_player,
-            "trial_slug": "tldr-top-builds",
+            "trial_href": self.TOP_BUILDS_FILE,
             "page_title": self._get_page_title(build),
             "meta_description": self._get_meta_description(build, aggregated=True),
-            **self._safe_social(f"tldr-{build.build_slug}",
-                                lambda: self._build_social(build, f"tldr-{build.build_slug}.html",
-                                                           aggregated=True)),
+            **self._safe_social(Path(filename).stem,
+                                lambda: self._build_social(build, filename, aggregated=True)),
+            **self._page_context(
+                filename, build.get_display_name(), ("Top Builds", self.TOP_BUILDS_FILE)
+            ),
             "trials_list": build.trials_appeared_in,  # Additional context for aggregated builds
             "is_aggregated": True,
         }
@@ -745,8 +805,6 @@ class PageGenerator:
         # Render template
         html = template.render(**context)
 
-        # Generate filename
-        filename = f"tldr-{build.build_slug}.html"
         filepath = self.output_dir / filename
 
         # Write file
@@ -858,15 +916,7 @@ class PageGenerator:
         """
         logger.info("Generating sitemap.xml")
 
-        # Determine base URL based on environment
-        base_url = (
-            "https://brainsnorkel.github.io/eso-build-o-rama"
-            if self.is_develop
-            else "https://esobuild.com"
-        )
-        if self.update_prefix:
-            base_url = f"{base_url}/{self.update_prefix}"
-
+        # Every <loc> is _page_url(filename), the same string as that page's canonical.
         # Start XML document
         xml_lines = [
             '<?xml version="1.0" encoding="UTF-8"?>',
@@ -880,7 +930,7 @@ class PageGenerator:
         xml_lines.extend(
             [
                 "  <url>",
-                f"    <loc>{base_url}/index.html</loc>",
+                f"    <loc>{self._page_url(self.HOME_FILE)}</loc>",
                 f"    <lastmod>{lastmod}</lastmod>",
                 "    <changefreq>daily</changefreq>",
                 "    <priority>1.0</priority>",
@@ -892,7 +942,7 @@ class PageGenerator:
         xml_lines.extend(
             [
                 "  <url>",
-                f"    <loc>{base_url}/about.html</loc>",
+                f"    <loc>{self._page_url(self.ABOUT_FILE)}</loc>",
                 f"    <lastmod>{lastmod}</lastmod>",
                 "    <changefreq>monthly</changefreq>",
                 "    <priority>0.5</priority>",
@@ -904,7 +954,7 @@ class PageGenerator:
         xml_lines.extend(
             [
                 "  <url>",
-                f"    <loc>{base_url}/tldr-top-builds.html</loc>",
+                f"    <loc>{self._page_url(self.TOP_BUILDS_FILE)}</loc>",
                 f"    <lastmod>{lastmod}</lastmod>",
                 "    <changefreq>daily</changefreq>",
                 "    <priority>0.9</priority>",
@@ -913,11 +963,11 @@ class PageGenerator:
         )
 
         # Add Build Finder page (only if it was actually generated)
-        if (self.output_dir / "build-finder.html").exists():
+        if (self.output_dir / self.FINDER_FILE).exists():
             xml_lines.extend(
                 [
                     "  <url>",
-                    f"    <loc>{base_url}/build-finder.html</loc>",
+                    f"    <loc>{self._page_url(self.FINDER_FILE)}</loc>",
                     f"    <lastmod>{lastmod}</lastmod>",
                     "    <changefreq>daily</changefreq>",
                     "    <priority>0.8</priority>",
@@ -927,11 +977,10 @@ class PageGenerator:
 
         # Add trial pages
         for trial_name in builds_by_trial.keys():
-            trial_slug = trial_name.lower().replace(" ", "-")
             xml_lines.extend(
                 [
                     "  <url>",
-                    f"    <loc>{base_url}/{trial_slug}.html</loc>",
+                    f"    <loc>{self._page_url(self.trial_page_filename(trial_name))}</loc>",
                     f"    <lastmod>{lastmod}</lastmod>",
                     "    <changefreq>weekly</changefreq>",
                     "    <priority>0.8</priority>",
@@ -946,7 +995,7 @@ class PageGenerator:
             xml_lines.extend(
                 [
                     "  <url>",
-                    f"    <loc>{base_url}/{filename}</loc>",
+                    f"    <loc>{self._page_url(filename)}</loc>",
                     f"    <lastmod>{lastmod}</lastmod>",
                     "    <changefreq>weekly</changefreq>",
                     "    <priority>0.6</priority>",
@@ -1069,21 +1118,12 @@ Disallow: /cache/
         """
         logger.info("Generating robots.txt")
 
-        # Determine base URL based on environment
-        base_url = (
-            "https://brainsnorkel.github.io/eso-build-o-rama"
-            if self.is_develop
-            else "https://esobuild.com"
-        )
-        if self.update_prefix:
-            base_url = f"{base_url}/{self.update_prefix}"
-
         robots_content = f"""# robots.txt for ESOBuild.com
 User-agent: *
 Allow: /
 
 # Sitemap location
-Sitemap: {base_url}/sitemap.xml
+Sitemap: {self._page_url('sitemap.xml')}
 
 # Disallow cache directory (if exposed)
 Disallow: /cache/

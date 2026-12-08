@@ -49,6 +49,20 @@
         .prose li + li {
             margin-top: var(--sp-1);
         }
+
+        .log-tail-promo {
+            border-left: 3px solid var(--accent);
+        }
+
+        .log-tail-promo h2 {
+            margin-bottom: var(--sp-2);
+        }
+
+        .log-tail-promo p {
+            max-width: 48rem;
+            line-height: 1.7;
+            margin-bottom: var(--sp-3);
+        }
 {% endblock %}
 
 {% block content %}
@@ -64,6 +78,17 @@
         In short, it answers the question: "what is meta right now?"
     </p>
 </div>
+
+<aside class="card log-tail-promo" aria-labelledby="log-tail-promo-title">
+    <h2 id="log-tail-promo-title">Also by me: ESO Log Tail</h2>
+    <p>
+        Want this kind of detail from your own fights? ESO Log Tail reads your Encounter.log as you play and, the moment combat ends,
+        shows who was in the group, how each player was built (both bars, sets, mundus and Class Mastery passives) and how they did:
+        DPS the way Combat Metrics counts it, death recaps and buff uptimes. Nothing is sent anywhere.
+        Free and open source, for Windows and Linux.
+    </p>
+    <p>{{ m.ext_link('https://xop.co/eso-live-encounterlog-sets-abilities/', 'Get ESO Log Tail', cls='btn') }}</p>
+</aside>
 
 <div class="card">
     <div class="prose">

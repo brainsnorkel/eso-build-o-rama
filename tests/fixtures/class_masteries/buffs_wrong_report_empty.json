@@ -1,0 +1,8 @@
+{
+ "_note": "What the old code queried for Ronno (AA Trash Builds): report P4nBcKJdY81mGZqw fight 5 with Ronno's source id 9 from ANOTHER report. Source 9 there is a different player; the table has no auras.",
+ "_source": "buffs_P4nBcKJdY81mGZqw_5_src9.json",
+ "auras": [],
+ "totalTime": 29213,
+ "startTime": 464339,
+ "endTime": 493552
+}

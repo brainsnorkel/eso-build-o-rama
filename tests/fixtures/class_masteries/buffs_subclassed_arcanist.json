@@ -1,0 +1,97 @@
+{
+ "_note": "Same fight, source 3 'Arcgrim', Arcanist subclassed Herald / Dawn's Wrath / Assassination. No mastery passives.",
+ "_source": "buffs_Hkbf_17_src3.json",
+ "auras": [
+  {
+   "name": "Wind Walker",
+   "guid": 45565,
+   "type": 2,
+   "abilityIcon": "ability_armor_011",
+   "totalUptime": 119554,
+   "totalUses": 1
+  },
+  {
+   "name": "Sprinter",
+   "guid": 142079,
+   "type": 2,
+   "abilityIcon": "ability_mage_065",
+   "totalUptime": 119554,
+   "totalUses": 1
+  },
+  {
+   "name": "Pressure Points",
+   "guid": 45053,
+   "type": 2,
+   "abilityIcon": "passive_weapon_015",
+   "totalUptime": 119554,
+   "totalUses": 1
+  },
+  {
+   "name": "Major Berserk",
+   "guid": 263306,
+   "type": 2,
+   "abilityIcon": "ability_mage_065",
+   "totalUptime": 33023,
+   "totalUses": 1
+  },
+  {
+   "name": "Minor Courage",
+   "guid": 259634,
+   "type": 2,
+   "abilityIcon": "ability_mage_065",
+   "totalUptime": 60366,
+   "totalUses": 6
+  },
+  {
+   "name": "Calculated Defense",
+   "guid": 268274,
+   "type": 2,
+   "abilityIcon": "ability_mage_044",
+   "totalUptime": 96031,
+   "totalUses": 7
+  },
+  {
+   "name": "Boon: The Thief",
+   "guid": 13975,
+   "type": 2,
+   "abilityIcon": "ability_mundusstones_003",
+   "totalUptime": 119554,
+   "totalUses": 1
+  },
+  {
+   "name": "Minor Fortitude",
+   "guid": 258585,
+   "type": 2,
+   "abilityIcon": "ability_mage_065",
+   "totalUptime": 75843,
+   "totalUses": 40
+  },
+  {
+   "name": "Major Protection",
+   "guid": 263307,
+   "type": 2,
+   "abilityIcon": "ability_mage_065",
+   "totalUptime": 33023,
+   "totalUses": 1
+  },
+  {
+   "name": "Minor Brutality",
+   "guid": 259761,
+   "type": 2,
+   "abilityIcon": "ability_mage_065",
+   "totalUptime": 102622,
+   "totalUses": 8
+  },
+  {
+   "name": "Major Heroism",
+   "guid": 268257,
+   "type": 2,
+   "abilityIcon": "ability_mage_065",
+   "totalUptime": 50440,
+   "totalUses": 18
+  }
+ ],
+ "totalTime": 119555,
+ "startTime": 1320533,
+ "endTime": 1440088
+}

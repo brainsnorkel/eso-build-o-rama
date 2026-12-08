@@ -574,9 +574,67 @@ class ESOLogsAPIClient:
         """
         return int(value) if value else None
 
+    async def get_player_buffs_table(
+        self,
+        report_code: str,
+        fight_ids: List[int],
+        player_name: str,
+        start_time: Optional[float],
+        end_time: Optional[float],
+        source_id: Optional[int] = None
+    ) -> Optional[Dict[str, Any]]:
+        """One player's Buffs table for one fight: the table's ``data`` dict.
+
+        The dict holds ``auras`` (one entry per buff: ``guid``, ``name``,
+        ``totalUptime``, ``totalUses``, ...) and ``totalTime``, the queried
+        window in ms. Returns None when the query fails or has no table, so
+        callers can tell "not checked" apart from "checked, nothing found".
+
+        report_code, fight_ids and source_id must all come from the SAME
+        player: a source id only names that player inside its own report.
+        """
+        try:
+            # Window bounds as integer ms, or None when absent
+            query = dict(
+                code=report_code,
+                start_time=self._window_ms(start_time),
+                end_time=self._window_ms(end_time),
+                data_type="Buffs",
+                hostility_type="Friendlies",
+                fight_i_ds=fight_ids if fight_ids else None
+            )
+            if source_id:
+                query["source_id"] = source_id  # Filter by this player's source ID
+            else:
+                # Fallback: get all buffs (less accurate)
+                logger.warning(f"No source_id provided for {player_name}, getting all buffs")
+
+            result = await self._retry_on_rate_limit(self.client.get_report_table, **query)
+
+            if result and hasattr(result, 'report_data') and hasattr(result.report_data, 'report'):
+                table = result.report_data.report.table
+                if isinstance(table, dict) and isinstance(table.get('data'), dict):
+                    return table['data']
+                logger.warning(f"No auras data in Buffs table for {player_name}")
+            else:
+                logger.warning(f"Failed to get Buffs table for {player_name}")
+            return None
+
+        except Exception as e:
+            logger.warning(f"Failed to get buffs for {player_name}: {e}")
+            return None
+
+    @classmethod
+    def mundus_from_auras(cls, auras: Optional[List[Any]]) -> Optional[str]:
+        """Mundus stone name from a source-filtered Buffs table's auras, or None."""
+        for aura in auras or []:
+            if isinstance(aura, dict) and aura.get('guid') in cls.MUNDUS_ABILITY_IDS:
+                return cls.MUNDUS_ABILITY_IDS[aura['guid']]
+        return None
+
     async def get_player_buffs(
-        self, 
-        report_code: str, 
+        self,
+        report_code: str,
         fight_ids: List[int],
         player_name: str,
         start_time: float,
@@ -584,74 +642,27 @@ class ESOLogsAPIClient:
         source_id: Optional[int] = None
     ) -> Optional[str]:
         """Get mundus stone from player's buff uptime by checking mundus ability IDs."""
-        
-        
-        # Use sourceID to filter Buffs table to this specific player
-        try:
-            # Window bounds as integer ms, or None when absent
-            start_ms = self._window_ms(start_time)
-            end_ms = self._window_ms(end_time)
+        table_data = await self.get_player_buffs_table(
+            report_code=report_code,
+            fight_ids=fight_ids,
+            player_name=player_name,
+            start_time=start_time,
+            end_time=end_time,
+            source_id=source_id
+        )
+        if table_data is None:
+            return None
 
-            if source_id:
-                # Query Buffs filtered by source ID
-                result = await self._retry_on_rate_limit(
-                    self.client.get_report_table,
-                    code=report_code,
-                    start_time=start_ms,
-                    end_time=end_ms,
-                    data_type="Buffs",
-                    hostility_type="Friendlies",
-                    source_id=source_id,  # Filter by this player's source ID
-                    fight_i_ds=fight_ids if fight_ids else None
-                )
-            else:
-                # Fallback: get all buffs (less accurate)
-                logger.warning(f"No source_id provided for {player_name}, getting all buffs")
-                result = await self._retry_on_rate_limit(
-                    self.client.get_report_table,
-                    code=report_code,
-                    start_time=start_ms,
-                    end_time=end_ms,
-                    data_type="Buffs",
-                    hostility_type="Friendlies",
-                    fight_i_ds=fight_ids if fight_ids else None
-                )
-            
-            # Parse Buffs table to find mundus (100% uptime buffs matching mundus IDs)
-            if result and hasattr(result, 'report_data') and hasattr(result.report_data, 'report'):
-                table = result.report_data.report.table
-                
-                if isinstance(table, dict) and 'data' in table:
-                    table_data = table['data']
-                    auras = table_data.get('auras', [])
-                    
-                    logger.debug(f"Checking {len(auras)} auras for {player_name}")
-                    
-                    # Look through auras for THIS PLAYER's mundus buffs (filtered by source_id)
-                    for aura in auras:
-                        if isinstance(aura, dict):
-                            ability_id = aura.get('guid')  # Ability ID
-                            
-                            # Check if this is a mundus buff
-                            if ability_id in self.MUNDUS_ABILITY_IDS:
-                                mundus_name = self.MUNDUS_ABILITY_IDS[ability_id]
-                                logger.info(f"✓ Found mundus: {mundus_name} (ID: {ability_id}) for {player_name}")
-                                
-                                # Since we filtered by source_id, this is THIS PLAYER's mundus
-                                return mundus_name
-                    
-                    logger.warning(f"No mundus buffs found in {len(auras)} auras for {player_name}")
-                else:
-                    logger.warning(f"No auras data in Buffs table for {player_name}")
-            else:
-                logger.warning(f"Failed to get Buffs table for {player_name}")
-            
-            return None
-            
-        except Exception as e:
-            logger.warning(f"Failed to get buffs for {player_name}: {e}")
-            return None
-    
+        auras = table_data.get('auras') or []
+        logger.debug(f"Checking {len(auras)} auras for {player_name}")
+        # Since the table is filtered by source_id, this is THIS PLAYER's mundus
+        mundus_name = self.mundus_from_auras(auras)
+        if mundus_name:
+            logger.info(f"✓ Found mundus: {mundus_name} for {player_name}")
+        else:
+            logger.warning(f"No mundus buffs found in {len(auras)} auras for {player_name}")
+        return mundus_name
+
     async def get_rate_limit_data(self) -> Optional[Dict[str, Any]]:
         """
         Get current rate limit usage data from ESO Logs API.

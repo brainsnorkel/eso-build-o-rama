@@ -1,0 +1,137 @@
+{
+ "_note": "Ronno's own report 82MNAaXn69BqRvDw fight 6, source 9: Boon: The Thief plus Nightblade passives 263604/263605 at 100%. Also carries 268274 Calculated Defense at 100% (a Sorcerer ally's group effect, not the 263873 passive).",
+ "_source": "buffs_82MNAaXn69BqRvDw_6_src9.json",
+ "auras": [
+  {
+   "name": "Sprinter",
+   "guid": 142079,
+   "type": 2,
+   "abilityIcon": "ability_mage_065",
+   "totalUptime": 43668,
+   "totalUses": 1
+  },
+  {
+   "name": "Tri Focus",
+   "guid": 30948,
+   "type": 2,
+   "abilityIcon": "ability_weapon_001",
+   "totalUptime": 12,
+   "totalUses": 3
+  },
+  {
+   "name": "Pressure Points",
+   "guid": 45053,
+   "type": 2,
+   "abilityIcon": "passive_weapon_015",
+   "totalUptime": 43668,
+   "totalUses": 1
+  },
+  {
+   "name": "Ink-Scribe's Verve",
+   "guid": 263418,
+   "type": 2,
+   "abilityIcon": "ability_mage_065",
+   "totalUptime": 38461,
+   "totalUses": 18
+  },
+  {
+   "name": "Major Brutality",
+   "guid": 76518,
+   "type": 2,
+   "abilityIcon": "ability_mage_065",
+   "totalUptime": 43668,
+   "totalUses": 2
+  },
+  {
+   "name": "Major Heroism",
+   "guid": 268257,
+   "type": 2,
+   "abilityIcon": "ability_mage_065",
+   "totalUptime": 18694,
+   "totalUses": 8
+  },
+  {
+   "name": "Major Brutality",
+   "guid": 61665,
+   "type": 2,
+   "abilityIcon": "ability_buff_major_brutality",
+   "totalUptime": 43668,
+   "totalUses": 2
+  },
+  {
+   "name": "An Eye for Exploitation",
+   "guid": 263604,
+   "type": 2,
+   "abilityIcon": "passive_weapon_026",
+   "totalUptime": 43668,
+   "totalUses": 1
+  },
+  {
+   "name": "Minor Brutality",
+   "guid": 259761,
+   "type": 2,
+   "abilityIcon": "ability_mage_065",
+   "totalUptime": 42904,
+   "totalUses": 4
+  },
+  {
+   "name": "Erudite's Rigor",
+   "guid": 263413,
+   "type": 2,
+   "abilityIcon": "ability_mage_065",
+   "totalUptime": 5613,
+   "totalUses": 1
+  },
+  {
+   "name": "Boon: The Thief",
+   "guid": 13975,
+   "type": 2,
+   "abilityIcon": "ability_mundusstones_003",
+   "totalUptime": 43668,
+   "totalUses": 1
+  },
+  {
+   "name": "Wind Walker",
+   "guid": 45565,
+   "type": 2,
+   "abilityIcon": "ability_armor_011",
+   "totalUptime": 43668,
+   "totalUses": 1
+  },
+  {
+   "name": "Shattered Paths Signet",
+   "guid": 261285,
+   "type": 2,
+   "abilityIcon": "ability_mage_065",
+   "totalUptime": 43668,
+   "totalUses": 1
+  },
+  {
+   "name": "Calculated Defense",
+   "guid": 268274,
+   "type": 2,
+   "abilityIcon": "ability_mage_044",
+   "totalUptime": 43669,
+   "totalUses": 4
+  },
+  {
+   "name": "Above and Beyond",
+   "guid": 263605,
+   "type": 2,
+   "abilityIcon": "passive_armor_008",
+   "totalUptime": 43668,
+   "totalUses": 1
+  },
+  {
+   "name": "Blade Cloak",
+   "guid": 247975,
+   "type": 2,
+   "abilityIcon": "ability_mage_065",
+   "totalUptime": 15448,
+   "totalUses": 17
+  }
+ ],
+ "totalTime": 43669,
+ "startTime": 623598,
+ "endTime": 667267
+}

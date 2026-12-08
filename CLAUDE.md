@@ -278,8 +278,9 @@ Index 13 (13:04 UTC only) → Ossein Cage
 4. Run scan for determined trial
 5. Validate builds.json structure and content
 6. Copy static icons into the update's output
-7. Upload artifact to GitHub Pages
-8. Deploy to production
+7. Check the site before deploy (`scripts/predeploy_guard.py`, standard library only): fail if the root page does not redirect to the active update's index.html, or if the generated update lacks its index, sitemap, builds.json or a file for any sitemap URL. A failure leaves the live site as it was; missing social cards only warn
+8. Upload artifact to GitHub Pages
+9. Deploy to production
 
 **Important**: Step 4 also draws every page's social card into the update's `cards/` (about 650 cards, ~25 s, ~50 MB). Cards are not committed for the current update; frozen archives commit theirs with the pages.
 

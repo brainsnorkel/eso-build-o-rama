@@ -109,18 +109,30 @@ Before merging to `main`:
    git push origin main
    ```
 
-### GitHub Actions Integration (Future)
+### GitHub Actions: `predeploy_guard.py`
 
-This script could be integrated into CI/CD:
+CI does not run `deployment_check.py` (it needs bs4 and samples pages). The workflow's
+"Check the site before deploy" step runs `predeploy_guard.py` on the exact `output/`
+tree it is about to upload, just before "Setup Pages":
 
 ```yaml
-- name: Run Deployment Checks
-  run: python3 scripts/deployment_check.py output
-  
-- name: Deploy to GitHub Pages
-  if: success()
-  uses: actions/deploy-pages@v4
+- name: Check the site before deploy
+  run: python3 scripts/predeploy_guard.py output --current-prefix "${{ steps.update.outputs.update_prefix }}"
 ```
+
+It fails (and nothing is deployed, so the live site stays as it was) when:
+- `output/index.html` does not redirect to the active update's `index.html`
+  (`active_update` in `data/update_config.json`), or that page is missing.
+  main.py only logs a failed root-page generation and returns early on
+  "No reports found!"; both leave the committed `output/index.html` in place.
+- the update the run generated has no `index.html`, `sitemap.xml` or readable
+  `builds.json` with trials, or a sitemap URL has no file (a page that failed to render).
+
+Pages without a social card file only produce a warning annotation. The script
+uses the standard library only, so it also runs in `deploy_only` mode, where
+`--current-prefix` is empty and only the root redirect is checked. Run it locally
+on a dev build with `python3 scripts/predeploy_guard.py output-dev --current-prefix u51`
+(the root files exist there only after a full run).
 
 ## Troubleshooting
 

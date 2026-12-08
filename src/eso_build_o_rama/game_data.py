@@ -67,6 +67,16 @@ class GameData:
             lines.sort()
         self._mundus_by_name = {entry.get("name", ""): entry for entry in mundus.values()}
         self._sets_by_name = {entry.get("name", "").lower(): entry for entry in sets.values()}
+        # Mythic sets by id and by lowercase name. Only the table's type says
+        # "mythic": four non-mythic sets also have max_equip 1.
+        self._mythic_by_id: Dict[str, str] = {
+            str(set_id): entry.get("name", "")
+            for set_id, entry in sets.items()
+            if isinstance(entry, dict) and entry.get("type") == "Mythic" and entry.get("name")
+        }
+        self._mythic_by_name: Dict[str, str] = {
+            name.strip().lower(): name for name in self._mythic_by_id.values()
+        }
 
     # ------------------------------------------------------------------ loading
 
@@ -188,6 +198,22 @@ class GameData:
             entry = self._sets_by_name.get(set_name.strip().lower())
         path = entry.get("esohub") if entry else None
         return f"{ESO_HUB_BASE}{path}" if path else None
+
+    def mythic_name(self, set_id=None, set_name: str = "") -> Optional[str]:
+        """Table name of the mythic set identified by *set_id*, else by *set_name*.
+
+        Returns None when the set is not a mythic (or unknown). The id wins when
+        it is present and known to the table; the name is matched case-insensitively.
+        """
+        if set_id not in (None, 0, "0", ""):
+            key = str(set_id)
+            if key in self._mythic_by_id:
+                return self._mythic_by_id[key]
+            if key in self.sets:
+                return None
+        if set_name and isinstance(set_name, str):
+            return self._mythic_by_name.get(set_name.strip().lower())
+        return None
 
 
 @lru_cache(maxsize=4)

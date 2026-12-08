@@ -3,12 +3,14 @@ Static Page Generator Module
 Generates HTML pages for build displays.
 """
 
+import hashlib
 import logging
 import json
+import re
 import shutil
-from typing import List, Dict, Optional, Any
+from typing import List, Dict, Optional, Any, Tuple
 from pathlib import Path
-from jinja2 import Environment, FileSystemLoader, select_autoescape
+from jinja2 import Environment, FileSystemLoader, Undefined, select_autoescape
 from datetime import datetime, timezone
 
 from .models import (
@@ -16,10 +18,13 @@ from .models import (
     CommonBuild,
     PlayerBuild,
     TrialReport,
+    countable_players,
     normalize_class_name,
 )
+from .build_analyzer import BuildAnalyzer
 from .csv_exporter import CSVExporter
 from .game_data import GameData
+from . import social_cards
 
 logger = logging.getLogger(__name__)
 
@@ -35,6 +40,7 @@ class PageGenerator:
         output_dir: str = "output",
         update_prefix: str = "",
         update_label: str = "",
+        write_cards: bool = True,
     ):
         """
         Initialize the page generator.
@@ -42,11 +48,17 @@ class PageGenerator:
         Args:
             template_dir: Directory containing Jinja2 templates
             output_dir: Directory for generated HTML files
+            write_cards: Write each page's social card PNG (output_dir/cards/).
+                False still gives every page its card URL, but writes no file
+                (for test renders of whole archives).
         """
         self.template_dir = Path(template_dir)
         self.output_dir = Path(output_dir)
         self.update_prefix = update_prefix
         self.update_label = update_label
+        self.write_cards = write_cards
+        self._cards_used: Dict[str, str] = {}  # page stem -> its card's file name (last write wins)
+        self._all_pages_done = False        # generate_all_pages ran: safe to prune old cards
         # Project root for finding data files (independent of output_dir depth)
         self.project_root = Path(__file__).parent.parent.parent
 
@@ -85,6 +97,12 @@ class PageGenerator:
         self.env.filters["eso_hub_mundus_url"] = self._eso_hub_mundus_url
         self.env.filters["trial_background_image"] = self._trial_background_image
         self.env.filters["trial_social_image"] = self._trial_social_image
+        self.env.filters["mythic_set"] = self._mythic_set
+        self.env.filters["mythic_share"] = self._mythic_share
+        self.env.filters["frequency"] = self._frequency
+        self.env.filters["slot_label"] = self._slot_label
+        self.env.filters["boss_anchor"] = self._boss_anchor
+        self.env.filters["build_href"] = self._build_href
 
         logger.info(
             f"Page generator initialized (templates: {template_dir}, output: {output_dir}, update: {update_prefix or 'none'})"
@@ -133,7 +151,8 @@ class PageGenerator:
             "trial_slug": trial_slug,
             "page_title": self._get_page_title(build),
             "meta_description": self._get_meta_description(build),
-            "social_image_url": self._get_social_image_url("build", None, app_version),
+            **self._safe_social(self.build_page_filename(build),
+                                lambda: self._build_social(build, self.build_page_filename(build))),
         }
 
         # Debug: Check DPS value being passed to template
@@ -266,7 +285,16 @@ class PageGenerator:
         context = {
             **self._get_common_context(app_version),
             "trials": trials,
-            "social_image_url": self._get_social_image_url("home", None, app_version),
+            **self._site_social(
+                "home",
+                "index",
+                builds=sum(
+                    len(data.get("builds", []) if isinstance(data, dict) else data)
+                    for bosses in builds_by_trial.values()
+                    for data in bosses.values()
+                ),
+                trials=sum(1 for t in trials if t["has_data"]),
+            ),
             "aggregated_builds": aggregated_builds,
         }
         html = template.render(**context)
@@ -306,6 +334,7 @@ class PageGenerator:
             "redirect_url": redirect_url,
             "active_prefix": active_prefix,
             "active_update_label": active_update_label,
+            **self._site_social("site", "site"),
         }
         html = template.render(**context)
 
@@ -360,9 +389,7 @@ class PageGenerator:
             **self._get_common_context(app_version),
             "trial_name": trial_name,
             "bosses": sorted_bosses,
-            "social_image_url": self._get_social_image_url(
-                "trial", trial_name, app_version
-            ),
+            **self._safe_social(trial_name, lambda: self._trial_social(trial_name, sorted_bosses)),
         }
         html = template.render(**context)
 
@@ -392,6 +419,7 @@ class PageGenerator:
         # Render template
         context = {
             **self._get_common_context(app_version),
+            **self._site_social("about", "about"),
         }
         html = template.render(**context)
 
@@ -452,6 +480,7 @@ class PageGenerator:
                     "display_parts": build.get_display_parts(abbreviated=True),
                     "sets": build.get_sorted_sets(),
                     "count": build.count,
+                    "players": self._player_count(build),
                     "report_count": build.report_count,
                     "metric": player.get_primary_metric() or 0.0,
                     "metric_name": player.get_primary_metric_name(),
@@ -459,6 +488,7 @@ class PageGenerator:
                     "character_name": player.character_name,
                     "build_url": self.build_page_filename(build),
                     "esologs_url": esologs_url,
+                    "mythic_share": self._mythic_share(build),
                 }
             )
 
@@ -512,7 +542,10 @@ class PageGenerator:
             ],
             "role_options": [("dps", "DPS"), ("healer", "Healer"), ("tank", "Tank")],
             "total_rows": len(rows),
-            "social_image_url": self._get_social_image_url("home", None, app_version),
+            **self._site_social(
+                "finder", "build-finder", builds=len(rows), classes=len(CLASS_SKILL_LINES),
+                roles=len(self.FINDER_ROLE_ORDER),
+            ),
         }
         html = template.render(**context)
 
@@ -552,11 +585,14 @@ class PageGenerator:
                 }
             )
 
+        labels = [u["label"] for u in updates if u["label"]]
+        scope = f"from {labels[0]} to {labels[-1]}" if len(labels) > 1 else ""
         template = self.env.get_template("updates_directory.html")
         context = {
             "updates": updates,
             "active_update": active_update,
             "app_version": app_version,
+            **self._site_social("updates", "updates", updates=len(updates) or None, scope=scope),
         }
         html = template.render(**context)
 
@@ -627,6 +663,21 @@ class PageGenerator:
             trash_builds.sort(key=lambda x: x.count, reverse=True)
             bosses["Top Trash Builds"] = trash_builds[:10]  # Top 10 trash builds
 
+        # The trials the ranking draws on (Sunspire and later), oldest first
+        if all_builds:
+            scope_trials = BuildAnalyzer().top_builds_trials(all_builds)
+        else:
+            ids = BuildAnalyzer._trial_ids()
+            scope_trials = sorted({t for v in bosses.values() for b in v
+                                   for t in (b.trials_appeared_in or [])},
+                                  key=lambda t: (ids.get(t, 0), t))
+        if len(scope_trials) > 1:
+            scope = f"from {scope_trials[0]} to {scope_trials[-1]}"
+        elif scope_trials:
+            scope = f"in {scope_trials[0]}"
+        else:
+            scope = ""
+
         # Load template
         template = self.env.get_template("trial.html")
 
@@ -635,8 +686,13 @@ class PageGenerator:
             **self._get_common_context(app_version),
             "trial_name": "Top Builds",
             "bosses": bosses,
-            "social_image_url": self._get_social_image_url(
-                "trial", "Top Builds", app_version
+            "top_builds_scope": scope,
+            **self._site_social(
+                "top_builds",
+                "tldr-top-builds",
+                builds=sum(len(v) for v in bosses.values()),
+                trials=len(scope_trials) or None,
+                scope=scope,
             ),
             "hide_download_button": csv_filename
             is None,  # Hide only if CSV wasn't generated
@@ -678,8 +734,10 @@ class PageGenerator:
             "best_player": build.best_player,
             "trial_slug": "tldr-top-builds",
             "page_title": self._get_page_title(build),
-            "meta_description": self._get_meta_description(build),
-            "social_image_url": self._get_social_image_url("build", None, app_version),
+            "meta_description": self._get_meta_description(build, aggregated=True),
+            **self._safe_social(f"tldr-{build.build_slug}",
+                                lambda: self._build_social(build, f"tldr-{build.build_slug}.html",
+                                                           aggregated=True)),
             "trials_list": build.trials_appeared_in,  # Additional context for aggregated builds
             "is_aggregated": True,
         }
@@ -774,6 +832,7 @@ class PageGenerator:
         # Generate sitemap.xml
         sitemap_path = self.generate_sitemap(all_builds, builds_by_trial)
         generated_files["sitemap"] = sitemap_path
+        self._all_pages_done = True
 
         # Generate robots.txt
         robots_path = self.generate_robots_txt()
@@ -1060,8 +1119,14 @@ Disallow: /cache/
             if static_dest.exists():
                 shutil.rmtree(static_dest)
 
-            # Copy static directory
-            shutil.copytree(static_source, static_dest)
+            # Copy static directory. social-backgrounds/ (23 MB) is the source art
+            # for the social cards, which are drawn from the repo's static/; no
+            # page links to it, so it is not published.
+            shutil.copytree(
+                static_source,
+                static_dest,
+                ignore=shutil.ignore_patterns("social-backgrounds"),
+            )
             logger.debug(f"Copied static assets to {static_dest}")
         else:
             logger.warning(f"Static assets directory not found: {static_source}")
@@ -1109,62 +1174,295 @@ Disallow: /cache/
 
         return ordered_grouped
 
-    def _get_social_image_url(
-        self,
-        page_type: str = "home",
-        trial_name: Optional[str] = None,
-        app_version: str = "1.0.0",
-    ) -> str:
-        """Get the URL for social media preview images."""
-        # Social media crawlers need absolute URLs
-        # Always use esobuild.com domain for social previews (works for both dev and prod)
-        if self.update_prefix:
-            base_url = f"https://esobuild.com/{self.update_prefix}/"
-        else:
-            base_url = "https://esobuild.com/"
+    # ------------------------------------------------------------------ social cards
 
-        # Discord ignores query parameters, so we use versioned filenames (b2, b3, etc)
-        # Plus add query param with major.minor version for other crawlers
-        # Extract major.minor from app_version (e.g., "1.2.5" -> "1.2")
+    CARD_DIR = "cards"
+    _ROLE_WORDS = {"dps": "DPS", "healer": "Healer", "tank": "Tank"}
+
+    def _card_base_url(self) -> str:
+        # Crawlers need absolute URLs; cards are always served from esobuild.com.
+        prefix = f"{self.update_prefix}/" if self.update_prefix else ""
+        return f"https://esobuild.com/{prefix}{self.CARD_DIR}/"
+
+    _SITE_CARD = {"kind": "site", "art": ["static/social-backgrounds/site_banner_characterload1200x250.png"]}
+
+    @staticmethod
+    def _art_paths(card: Dict[str, Any]) -> List[str]:
+        """The card's art paths (relative to the project root), empty ones left out."""
+        return [str(a) for a in (card.get("art") or []) if a]
+
+    def _card_name(self, stem: str, card: Dict[str, Any]) -> str:
+        """<page stem>-<hash>.png. The hash covers the card's content, the art
+        files' sizes and social_cards.CARD_STYLE: a card whose content changes
+        gets a new URL, which is what makes Discord and others fetch the new
+        picture (they cache by URL and ignore query strings)."""
+        art_sig = []
+        for rel in self._art_paths(card):
+            try:
+                art_sig.append((rel, (self.project_root / rel).stat().st_size))
+            except OSError:
+                art_sig.append((rel, None))
+        key = json.dumps([social_cards.CARD_STYLE, card, art_sig], sort_keys=True,
+                         ensure_ascii=False, default=str)
+        safe = re.sub(r"[^a-z0-9]+", "-", stem.lower()).strip("-") or "page"
+        return f"{safe}-{hashlib.sha1(key.encode('utf-8')).hexdigest()[:10]}.png"
+
+    def _draw_card(self, card: Dict[str, Any], path: Path) -> bool:
+        """Draw a card to path; False (and nothing left behind) if it fails."""
         try:
-            version_parts = app_version.split(".")
-            major_minor = (
-                f"{version_parts[0]}.{version_parts[1]}"
-                if len(version_parts) >= 2
-                else app_version
-            )
-        except:
-            major_minor = "1.0"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            absolute = dict(card, art=[str(self.project_root / a) for a in self._art_paths(card)])
+            social_cards.render_card(absolute, str(path))
+            return True
+        except Exception as e:
+            logger.warning(f"Social card {path.name} could not be drawn: {e!r}")
+            for leftover in (path, Path(f"{path}.tmp")):
+                try:
+                    leftover.unlink()
+                except OSError:
+                    pass
+            return False
 
-        # Current image version suffix (increment when images change: b2, b3, b4, etc)
-        image_version = "b2"
+    def _card_social(self, stem: str, card: Dict[str, Any], alt: str) -> Dict[str, Any]:
+        """Draw a page's social card (unless it exists already): its absolute URL
+        and alt text. A card that cannot be drawn is replaced by the site card,
+        with the site card's alt, under the site card's own name, so the next run
+        tries the page's card again; no URL (no og:image) if that fails too."""
+        name = self._card_name(stem, card)
+        path = self.output_dir / self.CARD_DIR / name
+        if self.write_cards and not path.exists() and not self._draw_card(card, path):
+            return self._site_fallback(stem)
+        self._cards_used[stem] = name
+        return {"social_image_url": self._card_base_url() + name, "social_image_alt": alt}
 
-        if page_type == "trial" and trial_name:
-            # Use trial-specific social preview
-            trial_slug = (
-                trial_name.lower().replace(" ", "").replace("-", "").replace("'", "")
-            )
-            filename = (
-                f"social-preview-{trial_slug}-dev-{image_version}.png"
-                if self.is_develop
-                else f"social-preview-{trial_slug}-{image_version}.png"
-            )
-        elif page_type == "build":
-            # Use site banner for build pages
-            filename = (
-                f"social-preview-build-dev-{image_version}.png"
-                if self.is_develop
-                else f"social-preview-build-{image_version}.png"
-            )
+    def _site_fallback(self, stem: str) -> Dict[str, Any]:
+        return {"social_image_url": self._site_card_url(stem), "social_image_alt": self._SITE_ALT["site"] + "."}
+
+    def _site_card_url(self, stem: str) -> Optional[str]:
+        name = self._card_name("site", self._SITE_CARD)
+        path = self.output_dir / self.CARD_DIR / name
+        if self.write_cards and not path.exists() and not self._draw_card(self._SITE_CARD, path):
+            logger.error(f"No social card for {stem}: the site card could not be drawn either")
+            self._cards_used.pop(stem, None)
+            return None
+        self._cards_used[stem] = name
+        return self._card_base_url() + name
+
+    def _safe_social(self, stem: str, make) -> Dict[str, Any]:
+        """make() -> the page's social context; on any error, the site card, so
+        a card problem never stops a page from being written."""
+        try:
+            return make()
+        except Exception as e:
+            logger.warning(f"Social card data for {stem} failed ({e!r}); using the site card")
+            return self._site_fallback(stem)
+
+    def prune_social_cards(self) -> int:
+        """Delete card files (<stem>-<hash>.png, and leftover .tmp files) in
+        output_dir/cards that no page uses: neither this run's pages nor any page
+        on disk (a page left from an earlier run keeps its card). Other files are
+        left alone. Only after generate_all_pages. Returns the number deleted."""
+        cards = self.output_dir / self.CARD_DIR
+        if not (self.write_cards and self._all_pages_done and self._cards_used and cards.is_dir()):
+            return 0
+        keep = set(self._cards_used.values())
+        linked = re.compile(r"/" + re.escape(self.CARD_DIR) + r"/([a-z0-9-]+\.png)")
+        for page in [*self.output_dir.glob("*.html"), self.output_dir.parent / "index.html",
+                     self.output_dir.parent / "updates.html"]:
+            try:
+                keep.update(linked.findall(page.read_text(encoding="utf-8", errors="replace")))
+            except OSError:
+                pass
+        card_file = re.compile(r"[a-z0-9-]+-[0-9a-f]{10}\.png(\.tmp)?")   # what _card_name writes
+        removed = 0
+        for p in cards.iterdir():
+            if p.is_file() and card_file.fullmatch(p.name) and p.name not in keep:
+                p.unlink()
+                removed += 1
+        if removed:
+            logger.info(f"Pruned {removed} superseded social cards")
+        return removed
+
+    def _role_word(self, player) -> str:
+        role = str(getattr(player, "role", "") or "")
+        return self._ROLE_WORDS.get(role.lower(), role.capitalize() or "")
+
+    @staticmethod
+    def _class_text(build: CommonBuild) -> str:
+        """'Necromancer', or 'Arcanist, subclassed with Assassination and Dawn's Wrath'."""
+        cs = build.get_class_summary()
+        if not cs.get("known_class"):
+            return ""
+        if cs.get("state") == "subclassed" and cs.get("borrowed"):
+            return f"{cs['base_class']}, subclassed with {social_cards.join_and(cs['borrowed'])}"
+        return str(cs["base_class"])
+
+    @staticmethod
+    def _player_count(build: CommonBuild) -> int:
+        """Players as the build page's meta line counts them: different players
+        when one player has several entries, else build.count. A Top Builds
+        build counts each player once across its bosses (unique_players)."""
+        if getattr(build, "is_aggregated", False) and getattr(build, "unique_players", 0):
+            return int(build.unique_players)
+        players = countable_players(build)
+        if not players:
+            return int(getattr(build, "count", 0) or 0)
+        return len({p.identity_key() for p in players})
+
+    @classmethod
+    def _frequency(cls, build) -> Dict[str, int]:
+        """Jinja filter: a table's Frequency cell. entries is build.count, the
+        key the tables sort on (one per ranked appearance; a Top Builds build
+        sums its bosses); players and reports count each once. The cell leads
+        with entries only when they differ from players, so the order shown
+        is the order sorted."""
+        return {"entries": int(getattr(build, "count", 0) or 0),
+                "players": cls._player_count(build),
+                "reports": int(getattr(build, "report_count", 0) or 0)}
+
+    def _build_card(self, build: CommonBuild, aggregated: bool) -> Dict[str, Any]:
+        bp = build.best_player
+        metric = (bp.get_primary_metric() or 0) if bp else 0
+        share = self._mythic_share(build)
+        card: Dict[str, Any] = {
+            "kind": "aggregated" if aggregated else "build",
+            "lines": [{"name": str(n), "padded": bool(pad)} for n, _base, pad in build.get_display_parts()],
+            "role": self._role_word(bp) if bp else "",
+            "class_text": self._class_text(build),
+            "sets": [str(x) for x in build.get_sorted_sets() if x],
+            "mythic": {"name": str(share["name"]), "worn_by": share["worn_by"], "total": share["total"]}
+            if share else None,
+            "metric": self._format_metric(metric) if metric else "",
+            "metric_unit": bp.get_primary_metric_name() if bp and metric else "",
+            "player": str((bp.display_handle() or bp.character_name or "") if bp else ""),
+            "players": self._player_count(build),
+            "reports": int(build.report_count or 0),
+            "update_label": self.update_label,
+        }
+        masteries = [str(m) for m in build.get_class_summary()["masteries"] if m]
+        if masteries:   # only when seen, so cards without them keep their names
+            card["masteries"] = masteries
+        if aggregated:
+            card["trials"] = [str(t) for t in (build.trials_appeared_in or [])]
+            card["art"] = [self._trial_social_image("Top Builds")]
         else:
-            # Use site banner for home page
-            filename = (
-                f"social-preview-dev-{image_version}.png"
-                if self.is_develop
-                else f"social-preview-{image_version}.png"
-            )
+            card["where"] = f"{build.trial_name} › {build.boss_name}"
+            card["art"] = [self._trial_social_image(build.trial_name)]
+        return card
 
-        return f"{base_url}static/{filename}?v={major_minor}"
+    def _build_social(self, build: CommonBuild, page: str, aggregated: bool = False) -> Dict[str, Any]:
+        """Template context for a build page's card: URL, alt text, description."""
+        card = self._build_card(build, aggregated)
+        name = build.get_display_name()
+        n_trials = len(card.get("trials") or [])
+        where = (f"Top Builds, seen in {n_trials} trial{'s' if n_trials != 1 else ''}"
+                 if aggregated else card["where"])
+        who = " ".join(x for x in (card["role"], "build") if x)
+        metric = f"{card['metric']} {card['metric_unit']}".strip()
+        player = card["player"]
+        shown = player if social_cards.renderable(player) else ""   # the card leaves out names it cannot set
+        gear = ", ".join(card["sets"] + ([card["mythic"]["name"]] if card["mythic"] else []))
+        alt = f"{name}: {who}, {where}"
+        if card["class_text"]:
+            alt += f". {card['class_text']}"
+        if card.get("masteries"):
+            alt += f". Masteries: {', '.join(card['masteries'])}"
+        if gear:
+            alt += f". Gear: {gear}"
+        if metric:
+            alt += f". {metric}" + (f" by {shown}" if shown else "")
+        if aggregated:
+            description = (f"{name} {who}, one of the Top Builds in Elder Scrolls Online: "
+                           f"seen in {n_trials} trial{'s' if n_trials != 1 else ''}.")
+        else:
+            description = f"{name} {who} for {where} in Elder Scrolls Online."
+        if metric:
+            description += f" {metric}" + (f" by {player}" if player else "") + "."
+        if card["sets"]:
+            description += f" Sets: {', '.join(card['sets'])}."
+        description += (f" {card['players']} player{'s' if card['players'] != 1 else ''} in "
+                        f"{card['reports']} report{'s' if card['reports'] != 1 else ''}.")
+        return {**self._card_social(Path(page).stem, card, alt + "."), "social_description": description}
+
+    def _trial_top(self, bosses: Dict[str, List[CommonBuild]]) -> Optional[Dict[str, Any]]:
+        """The DPS build that is most popular on the most bosses (trash excluded):
+        per boss the most popular DPS build, grouped by name and sets."""
+        boss_names = [b for b in bosses if b != "Trash Builds"]
+        groups: Dict[Tuple, List] = {}
+        for boss in boss_names:
+            dps = [b for b in bosses[boss] if b.best_player and (b.best_player.role or "").lower() == "dps"]
+            if not dps:
+                continue
+            lead = max(dps, key=lambda b: (b.count, b.best_player.get_primary_metric() or 0))
+            groups.setdefault((lead.get_display_name(), tuple(lead.get_sorted_sets())), []).append((boss, lead))
+        if not groups:
+            return None
+        best = max(groups.values(), key=lambda g: (len(g), sum(b.count for _, b in g)))
+        lead = best[0][1]
+        return {
+            "role": "DPS",
+            "name": lead.get_display_name(),
+            "sets": [str(x) for x in lead.get_sorted_sets() if x],
+            "bosses": [str(boss) for boss, _ in best],
+            "every": len(best) == len(boss_names),
+        }
+
+    def _trial_social(self, trial_name: str, bosses: Dict[str, List[CommonBuild]]) -> Dict[str, Any]:
+        boss_names = [str(b) for b in bosses if b != "Trash Builds"]
+        builds = sum(len(v) for v in bosses.values())
+        top = self._trial_top(bosses)
+        card = {
+            "kind": "trial",
+            "trial": trial_name,
+            "builds": builds,
+            "bosses": boss_names,
+            "trash": "Trash Builds" in bosses,
+            "top": top,
+            "update_label": self.update_label,
+            "art": [self._trial_social_image(trial_name)],
+        }
+        alt = f"{trial_name}: {builds} build{'s' if builds != 1 else ''}"
+        if boss_names:
+            alt += f" across {len(boss_names)} boss{'es' if len(boss_names) != 1 else ''}"
+            if card["trash"]:
+                alt += " and trash"
+        if top:
+            alt += f". Most common DPS build: {top['name']} ({', '.join(top['sets'])})"
+        return self._card_social(trial_name.lower().replace(" ", "-"), card, alt + ".")
+
+    _SITE_ART = {
+        "home": ["static/social-backgrounds/site_banner_characterload1200x250.png"],
+        "top_builds": ["static/social-backgrounds/top-builds.png"],
+        "about": ["static/banners/about_banner.png"],
+        "updates": ["static/social-backgrounds/site_banner_characterload1200x250.png"],
+        # A strip of the six newest trials: every trial, and unlike Top Builds.
+        "finder": [f"static/social-backgrounds/{n}.png" for n in (
+            "ossein_cage", "lucentcitadel", "sanitysedge", "dreadsail_reef", "rockgrove", "kynesaegis")],
+    }
+    _SITE_ALT = {
+        "home": "Top builds for Elder Scrolls Online trials",
+        "site": "ESOBuild.com: top builds for Elder Scrolls Online trials",
+        "top_builds": "Top Builds: the most common builds by role",
+        "finder": "Build Finder: filter every top build by class and role",
+        "about": "About ESOBuild.com",
+        "updates": "Updates: top trial builds for each game update",
+    }
+
+    def _site_social(self, kind: str, stem: str, scope: str = "", **counts: Optional[int]) -> Dict[str, Any]:
+        def make() -> Dict[str, Any]:
+            if kind == "site":       # the root pages serve whichever update is active
+                card: Dict[str, Any] = dict(self._SITE_CARD)
+            else:
+                card = {"kind": kind, "art": self._SITE_ART[kind], "update_label": self.update_label, **counts}
+            if scope:
+                card["scope"] = scope
+            alt = self._SITE_ALT[kind] + (f", {scope}" if scope else "")
+            shown = [f"{v:,} {social_cards.COUNT_WORDS[k][v != 1]}" for k, v in counts.items()
+                     if isinstance(v, int) and v > 0]
+            if shown:
+                alt += f" ({', '.join(shown)})"
+            return self._card_social(stem, card, alt + ".")
+        return self._safe_social(stem, make)
 
     def _get_page_title(self, build: CommonBuild) -> str:
         """Generate SEO-optimized page title for a build."""
@@ -1174,19 +1472,30 @@ Disallow: /cache/
         role = build.best_player.role.upper() if build.best_player else "DPS"
         return f"{display_name} {role} Build - {trial} {boss} | ESO Build Guide"
 
-    def _get_meta_description(self, build: CommonBuild) -> str:
-        """Generate meta description for a build with SEO keywords."""
+    def _get_meta_description(self, build: CommonBuild, aggregated: bool = False) -> str:
+        """Meta description for a build page, with the role's own metric."""
         display_name = build.get_display_name()
         sets = " / ".join(build.sets) if build.sets else "Unknown Sets"
-        trial = build.trial_name
-        boss = build.boss_name
-        role = build.best_player.role.upper() if build.best_player else "DPS"
-        dps = self._format_dps(build.best_player.dps) if build.best_player else "N/A"
-
+        bp = build.best_player
+        role = self._role_word(bp) if bp else "DPS"
+        metric = (bp.get_primary_metric() or 0) if bp else 0
+        perf = (f"{self._format_metric(metric)} {bp.get_primary_metric_name()} with "
+                if metric else "")
+        reports = int(build.report_count or 0)
+        seen = f"Seen in {reports} top ESO Logs report{'s' if reports != 1 else ''}."
+        if aggregated:
+            trials = list(build.trials_appeared_in or [])
+            where = (f"one of the Top Builds in Elder Scrolls Online, seen in "
+                     f"{len(trials)} trial{'s' if len(trials) != 1 else ''}"
+                     + (f" ({', '.join(trials)})" if trials else ""))
+            return (
+                f"{display_name} {role} build, {where}. {perf}{sets} gear sets. "
+                f"Complete ESO build guide with abilities, gear, and mundus stone. {seen}"
+            )
         return (
-            f"{display_name} {role} build for {trial} {boss} in Elder Scrolls Online. "
-            f"{dps} DPS with {sets} gear sets. Complete ESO build guide with abilities, "
-            f"gear, and mundus stone. Seen in {build.count} top ESO Logs reports."
+            f"{display_name} {role} build for {build.trial_name} {build.boss_name} in "
+            f"Elder Scrolls Online. {perf}{sets} gear sets. Complete ESO build guide "
+            f"with abilities, gear, and mundus stone. {seen}"
         )
 
     @staticmethod
@@ -1313,6 +1622,115 @@ Disallow: /cache/
         slug = slug.replace("'", "")  # Remove apostrophes
         slug = slug.replace(" ", "-")  # Spaces to dashes
         return f"https://eso-hub.com/en/mundus-stones/{slug}"
+
+    # ------------------------------------------------------------ display filters
+    # Every filter tolerates None / Jinja Undefined input and a missing game data
+    # bundle (self.game_data is None): it returns None or '' instead of raising.
+
+    SLOT_LABELS = {
+        "ring1": "Ring 1",
+        "ring2": "Ring 2",
+        "main_hand": "Main hand",
+        "off_hand": "Off hand",
+        "backup_main_hand": "Back bar main hand",
+        "backup_off_hand": "Back bar off hand",
+    }
+
+    @staticmethod
+    def _is_missing(value) -> bool:
+        return value is None or isinstance(value, Undefined)
+
+    def _mythic_of(self, player) -> Optional[Tuple[str, str]]:
+        """(name as stored for the player, sets.json name) of the player's mythic, or None.
+
+        Identified by gear set_id against sets.json type "Mythic"; falls back to
+        matching the player's set names against the mythic names. Never uses
+        quality or piece count (some non-mythic sets are 1-piece too).
+        """
+        game_data = self.game_data
+        if game_data is None or self._is_missing(player):
+            return None
+        gear = getattr(player, "gear", None) or []
+        for piece in gear:
+            set_id = getattr(piece, "set_id", None)
+            if set_id in (None, 0, "0", ""):
+                continue
+            table_name = game_data.mythic_name(set_id=set_id)
+            if table_name:
+                return (getattr(piece, "set_name", "") or table_name, table_name)
+        names = list((getattr(player, "sets_equipped", None) or {}).keys())
+        names += [getattr(piece, "set_name", "") for piece in gear]
+        for name in names:
+            table_name = game_data.mythic_name(set_name=name)
+            if table_name:
+                return (name, table_name)
+        return None
+
+    def _mythic_set(self, player) -> Optional[str]:
+        """Jinja filter: the player's mythic set name, or None (none worn / no game data)."""
+        found = self._mythic_of(player)
+        return found[0] if found else None
+
+    def _mythic_share(self, build) -> Optional[Dict[str, Any]]:
+        """Jinja filter: {name, worn_by, total} for the best player's mythic, or None.
+
+        Counts players, not entries (a player with several entries counts once,
+        as wearing it if any entry does): worn_by of total, where total is the
+        number of different players in build.all_players, the same number
+        _player_count gives. Both are None when there is no complete player
+        list to count (an aggregated build, an empty all_players, or one
+        shorter than build.count), so templates show the mythic without a
+        "Worn by" count rather than a total that disagrees with the page's.
+        """
+        if self._is_missing(build):
+            return None
+        best = getattr(build, "best_player", None)
+        found = self._mythic_of(best)
+        if not found:
+            return None
+        name, table_name = found
+        players = countable_players(build)
+        if not players or getattr(build, "is_aggregated", False):
+            return {"name": name, "worn_by": None, "total": None}
+        wears: Dict[str, bool] = {}
+        for player in players:
+            other = self._mythic_of(player)
+            key = player.identity_key()
+            wears[key] = wears.get(key, False) or bool(other and other[1] == table_name)
+        return {"name": name, "worn_by": sum(wears.values()), "total": len(wears)}
+
+    @classmethod
+    def _slot_label(cls, slot) -> str:
+        """Jinja filter: 'ring1' -> 'Ring 1', 'backup_main_hand' -> 'Back bar main hand', 'head' -> 'Head'."""
+        if cls._is_missing(slot) or not slot:
+            return ""
+        text = str(slot).strip()
+        label = cls.SLOT_LABELS.get(text.lower())
+        if label:
+            return label
+        return text.replace("_", " ").capitalize()
+
+    @classmethod
+    def _boss_anchor(cls, boss_name) -> str:
+        """Jinja filter: the boss card id, exactly as trial.html has always built it."""
+        if cls._is_missing(boss_name) or not boss_name:
+            return ""
+        return (
+            str(boss_name).lower()
+            .replace(" ", "-")
+            .replace("'", "")
+            .replace("&", "and")
+            .replace("/", "-")
+            .replace(":", "")
+            .replace(";", "")
+        )
+
+    @classmethod
+    def _build_href(cls, build) -> str:
+        """Jinja filter: relative href of a build's page (its build_page_filename)."""
+        if cls._is_missing(build):
+            return ""
+        return cls.build_page_filename(build)
 
     @staticmethod
     def _trial_background_image(trial_name: str) -> str:

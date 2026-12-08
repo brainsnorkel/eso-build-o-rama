@@ -112,7 +112,7 @@ Test all pages with keyboard only (no mouse):
 
 ### Focus Indicator Verification
 The focus indicator should:
-- Be **3px solid #38ef7d** (bright green)
+- Be **3px solid #0d6f45** (dark green, `--accent`)
 - Have **2px offset** from the element
 - Be visible against all backgrounds
 - Meet **3:1 contrast ratio** minimum
@@ -161,7 +161,7 @@ The focus indicator should:
 - Navigate to a trial page
 - Press `T` to jump to first table
 - Press `Ctrl+Alt+Right Arrow` to move through cells
-- First column should announce: "DPS" or "Healer" or "Tank" (not just emoji)
+- First column should announce: "DPS" or "Healer" or "Tank" (not just the icon)
 
 #### Test 5: Image Alt Text
 - Navigate to a build page
@@ -227,11 +227,14 @@ The focus indicator should:
 
 | Element | Foreground | Background | Required Ratio |
 |---------|-----------|------------|----------------|
-| Body text | #e8e8e8 | #1a1a2e | 4.5:1 |
-| Headings | #ffffff | #1a1a2e | 4.5:1 |
-| Links | #38ef7d | #1a1a2e | 4.5:1 |
-| Focus outline | #38ef7d | Various | 3:1 |
-| Table headers | #ffffff | #2d1b69 | 4.5:1 |
+| Body text | #1f242c | #ffffff | 4.5:1 |
+| Headings | #111418 | #ffffff | 4.5:1 |
+| Links | #0d6f45 | #eef0f3 (lowest) | 4.5:1 |
+| Mythic | #a3480a | #eef0f3 (lowest) | 4.5:1 |
+| Focus outline | #0d6f45 | Various | 3:1 |
+| Table headers | #59616c | #eef0f3 | 4.5:1 |
+
+Measured ratios for every pair are in `color_contrast_verification.md`.
 
 ### Using Contrast Checker
 

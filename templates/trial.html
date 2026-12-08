@@ -1,8 +1,9 @@
 {% extends "base.html" %}
+{% import "_macros.html" as m %}
 
 {% block title %}{{ trial_name }} - ESO Trial Builds | ESOBuild.com{% endblock %}
 
-{% block meta_description %}Best {{ trial_name }} builds for Elder Scrolls Online. Common meta builds, gear sets, and abilities from top ESO Logs players. DPS, tank, and healer builds for all {{ trial_name }} boss encounters.{% endblock %}
+{% block meta_description %}{% if trial_name == 'Top Builds' %}The most common Elder Scrolls Online trial builds by role{% if top_builds_scope %}, {{ top_builds_scope }}{% endif %}: DPS, healer and tank builds with their gear sets, skill lines and model players, from top ESO Logs reports.{% else %}Best {{ trial_name }} builds for Elder Scrolls Online. Common meta builds, gear sets, and abilities from top ESO Logs players. DPS, tank, and healer builds for all {{ trial_name }} boss encounters.{% endif %}{% endblock %}
 
 {% block keywords %}{{ trial_name }}, ESO {{ trial_name }}, {{ trial_name }} builds, ESO trial builds, {{ trial_name }} gear sets, Elder Scrolls Online {{ trial_name }}{% endblock %}
 
@@ -10,15 +11,11 @@
 
 {% block og_title %}{{ trial_name }} - ESO Trial Builds{% endblock %}
 
-{% block og_description %}Best {{ trial_name }} builds for Elder Scrolls Online. Common meta builds, gear sets, and abilities from top ESO Logs players.{% endblock %}
-
-{% block og_image_alt %}{{ trial_name }} - Top Builds{% endblock %}
+{% block og_description %}{% if trial_name == 'Top Builds' %}The most common Elder Scrolls Online trial builds by role{% if top_builds_scope %}, {{ top_builds_scope }}{% endif %}, from top ESO Logs reports.{% else %}Best {{ trial_name }} builds for Elder Scrolls Online. Common meta builds, gear sets, and abilities from top ESO Logs players.{% endif %}{% endblock %}
 
 {% block twitter_title %}{{ trial_name }} - ESO Meta Builds{% endblock %}
 
-{% block twitter_description %}Best {{ trial_name }} builds from top players. Discover effective gear sets and strategies for all boss encounters.{% endblock %}
-
-{% block twitter_image_alt %}{{ trial_name }} - Top Builds{% endblock %}
+{% block twitter_description %}{% if trial_name == 'Top Builds' %}The most common Elder Scrolls Online trial builds by role{% if top_builds_scope %}, {{ top_builds_scope }}{% endif %}, from top ESO Logs reports.{% else %}Best {{ trial_name }} builds from top players. Discover effective gear sets and strategies for all boss encounters.{% endif %}{% endblock %}
 
 {% block structured_data %}
 <script type="application/ld+json">
@@ -43,255 +40,258 @@
 </script>
 {% endblock %}
 
+{% block page_styles %}
+        .trial-hero h1 {
+            margin-bottom: var(--sp-1);
+        }
+
+        .trial-hero .card-head {
+            align-items: center;
+            margin-bottom: 0;
+        }
+
+        .trial-hero .btn svg {
+            width: 14px;
+            height: 14px;
+            fill: currentColor;
+        }
+
+        .trial-hero .legend {
+            margin-top: var(--sp-1);
+            font-size: 0.8125rem;
+        }
+
+        /* Encounter jump links: plain inline links; trash links on their own line */
+        .encounter-nav {
+            margin-top: var(--sp-4);
+            padding-top: var(--sp-3);
+            border-top: 1px solid var(--border);
+            font-size: 0.9375rem;
+        }
+
+        .encounter-list {
+            list-style: none;
+            display: flex;
+            flex-wrap: wrap;
+            gap: var(--sp-1) var(--sp-4);
+        }
+
+        .encounter-list + .encounter-list {
+            margin-top: var(--sp-1);
+        }
+
+        .section-note {
+            font-size: 0.875rem;
+            color: var(--text-muted);
+            margin: calc(-1 * var(--sp-2)) 0 var(--sp-3);
+        }
+
+        .trial-table td[data-label="Role"],
+        .trial-table th.col-role {
+            text-align: center;
+        }
+
+        /* The build name repeats the row's Build link for mouse users (hidden from
+           assistive tech): heading colour, underlined on hover only */
+        .trial-table a.build-name {
+            color: var(--text-heading);
+        }
+
+        .trial-table a.build-name:hover {
+            color: var(--link-hover);
+        }
+
+        .trial-table td[data-label="Role"] .ri {
+            width: 1.25em;
+            height: 1.25em;
+        }
+
+        /* Second line under a value (reports, metric) */
+        .cell-sub {
+            display: block;
+            font-size: 0.8125rem;
+            color: var(--text-muted);
+        }
+
+        .trial-links {
+            display: flex;
+            flex-direction: column;
+            align-items: flex-start;
+            gap: 2px;
+            white-space: nowrap;
+        }
+
+        /* Desktop and tablet: the same column widths in every section, so columns
+           line up from card to card. Narrow columns are fixed; the rest share. */
+        @media (min-width: 769px) {
+            .trial-table {
+                table-layout: fixed;
+            }
+
+            .trial-table .c-role {
+                width: 3rem;
+            }
+
+            .trial-table .c-freq {
+                width: 6.5rem;
+            }
+
+            .trial-table .c-links {
+                width: 7rem;
+            }
+        }
+
+        @media (max-width: 768px) {
+            .encounter-nav a {
+                display: inline-flex;
+                align-items: center;
+                min-height: 44px;
+            }
+
+            .encounter-list {
+                gap: 0 var(--sp-4);
+            }
+
+            .encounter-list + .encounter-list {
+                margin-top: 0;
+            }
+
+            .trial-table td[data-label="Role"] {
+                text-align: right;
+            }
+
+            .trial-links {
+                gap: var(--sp-2);
+            }
+        }
+{% endblock %}
+
 {% block content %}
-<nav aria-label="Breadcrumb" style="margin-bottom: 20px; font-size: 0.9em;">
-    <ol style="list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; align-items: center;">
-        <li style="display: flex; align-items: center;">
-            <a href="index.html" style="color: #38ef7d; text-decoration: none;">Home</a>
-            <span style="color: #666; margin: 0 10px;" aria-hidden="true">/</span>
-        </li>
-        <li>
-            <span style="color: #a8edea;" aria-current="page">{{ trial_name }}</span>
-        </li>
-    </ol>
-</nav>
-
-<div class="card" style="background: linear-gradient(135deg, rgba(56, 239, 125, 0.1) 0%, rgba(17, 153, 142, 0.1) 100%){% if trial_name|trial_background_image %}, url('{{ trial_name|trial_background_image }}'){% endif %}; 
-            background-size: cover, cover;
-            background-position: center, right center;
-            background-blend-mode: normal, overlay;
-            position: relative;
-            overflow: hidden;">
-    
-    <!-- Dark overlay for better text readability -->
-    <div style="position: absolute; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0, 0, 0, 0.4); border-radius: 12px; z-index: 0;"></div>
-    
-    <div style="position: relative; z-index: 1;">
-        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 15px;">
-            <div>
-                <h2 style="text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.8); margin: 0;">{{ trial_name }}</h2>
-                <p style="color: #a8edea; margin-top: 10px; margin-bottom: 0; text-shadow: 1px 1px 3px rgba(0, 0, 0, 0.8);">
-                    Common builds from top-performing players across all boss encounters
-                </p>
-            </div>
-            {% if not hide_download_button %}
-            <div>
-                <a href="{% if csv_filename %}{{ csv_filename }}{% else %}{{ trial_name.lower().replace("'", "").replace(' ', '-') }}-data.csv{% endif %}" 
-                   download="{% if csv_filename %}{{ csv_filename }}{% else %}{{ trial_name.lower().replace("'", "").replace(' ', '-') }}-data.csv{% endif %}"
-                   title="{% if csv_filename %}Download a CSV of all players' builds from all trials{% else %}Download a CSV of all players' builds found in the top 10 reports for {{ trial_name }}{% endif %}"
-                   style="display: inline-flex; 
-                          align-items: center; 
-                          gap: 8px;
-                          padding: 10px 20px; 
-                          background: rgba(56, 239, 125, 0.2); 
-                          border: 2px solid #38ef7d; 
-                          border-radius: 8px; 
-                          color: #38ef7d; 
-                          text-decoration: none; 
-                          font-weight: 600;
-                          transition: all 0.3s ease;
-                          backdrop-filter: blur(10px);"
-                   onmouseover="this.style.background='rgba(56, 239, 125, 0.3)'; this.style.transform='translateY(-2px)';" 
-                   onmouseout="this.style.background='rgba(56, 239, 125, 0.2)'; this.style.transform='translateY(0)';">
-                    <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
-                        <path d="M8 12l-4-4h2.5V4h3v4H12l-4 4z"/>
-                        <path d="M2 14h12v2H2z"/>
-                    </svg>
-                    Download CSV
-                </a>
-            </div>
-            {% endif %}
-        </div>
-        
-        {# Navigation links #}
-        {% set toc_bosses = [] %}
-        {% set toc_trash = [] %}
-        {% for boss_name, builds in bosses.items() %}
-            {% if boss_name.startswith('Trash') %}
-                {% set _ = toc_trash.append((boss_name, builds)) %}
-            {% else %}
-                {% set _ = toc_bosses.append((boss_name, builds)) %}
-            {% endif %}
-        {% endfor %}
-        
-        {% if toc_bosses or toc_trash %}
-        <div style="margin-top: 20px; padding: 15px; background: rgba(0, 0, 0, 0.3); border-radius: 8px; backdrop-filter: blur(10px);">
-            <div style="display: flex; flex-wrap: wrap; gap: 15px;">
-                {% for boss_name, builds in toc_bosses %}
-                <a href="#{{ boss_name.lower().replace(' ', '-').replace("'", "").replace('&', 'and').replace('/', '-').replace(':', '').replace(';', '') }}" 
-                   style="color: #38ef7d; text-decoration: none; font-size: 0.9em; padding: 5px 10px; background: rgba(56, 239, 125, 0.1); border-radius: 4px; transition: all 0.3s ease;"
-                   onmouseover="this.style.background='rgba(56, 239, 125, 0.2)'" 
-                   onmouseout="this.style.background='rgba(56, 239, 125, 0.1)'">
-                    {{ boss_name }}
-                </a>
-                {% endfor %}
-                {% for boss_name, builds in toc_trash %}
-                <a href="#{{ boss_name.lower().replace(' ', '-').replace("'", "").replace('&', 'and').replace('/', '-').replace(':', '').replace(';', '') }}" 
-                   style="color: #a8edea; text-decoration: none; font-size: 0.9em; padding: 5px 10px; background: rgba(168, 237, 234, 0.1); border-radius: 4px; transition: all 0.3s ease;"
-                   onmouseover="this.style.background='rgba(168, 237, 234, 0.2)'" 
-                   onmouseout="this.style.background='rgba(168, 237, 234, 0.1)'">
-                    {{ boss_name }}
-                </a>
-                {% endfor %}
-            </div>
-        </div>
-        {% endif %}
-        
-    </div>
+{#- One table for boss and trash sections. Row links: the local build page and the
+    best player's own ESO Logs fight (player_url; never build.report_code). -#}
+{% macro builds_table(section_name, builds) -%}
+<div class="table-wrap">
+    <table class="trial-table">
+        <caption class="sr-only">Builds for {{ section_name }}</caption>
+        <colgroup>
+            <col class="c-role">
+            <col class="c-build">
+            <col class="c-sets">
+            <col class="c-freq">
+            <col class="c-top">
+            <col class="c-links">
+        </colgroup>
+        <thead>
+            <tr>
+                <th scope="col" class="col-role">Role</th>
+                <th scope="col">Build</th>
+                <th scope="col">Signature sets</th>
+                <th scope="col">Frequency</th>
+                <th scope="col">Top player</th>
+                <th scope="col">Links</th>
+            </tr>
+        </thead>
+        <tbody>
+            {%- for build in builds %}
+            {%- set best = build.best_player %}
+            {%- set href = build|build_href %}
+            {%- set sig_sets = build.get_sorted_sets() %}
+            <tr>
+                <td data-label="Role">{{ m.role_icon(best.role if best else '') }}</td>
+                <td data-label="Build">{{ m.build_name(build, abbreviated=True, href=href, mouse_only=True) }}</td>
+                <td data-label="Signature sets">{{ m.set_list(sig_sets, build|mythic_share) }}</td>
+                <td data-label="Frequency">{{ m.frequency(build|frequency) }}</td>
+                <td data-label="Top player">
+                    {%- if best %}{{ m.player_cell(best) }} <span class="cell-sub num">{{ best.get_primary_metric()|format_metric }} {{ best.get_primary_metric_name() }}</span>
+                    {%- else %}<span class="muted">Unknown</span>{% endif -%}
+                </td>
+                <td data-label="Links">
+                    <div class="trial-links">
+                        <a href="{{ href }}" class="trial-build-link" aria-label="View build page: {{ build.get_display_name(abbreviated=True) }}{% if sig_sets %}, {{ sig_sets|join(' + ') }}{% endif %}">Build</a>
+                        {%- if best %}
+                        {{ m.ext_link(best.player_url, 'ESO Logs', 'trial-esologs-link', label='View ' ~ (best.display_handle() or best.character_name or 'the top player') ~ ' on ESO Logs') }}
+                        {%- endif %}
+                    </div>
+                </td>
+            </tr>
+            {%- endfor %}
+        </tbody>
+    </table>
 </div>
+{%- endmacro %}
 
-{# Separate bosses and trash sections #}
-{% set trash_bosses = [] %}
-{% set regular_bosses = [] %}
+{#- Split the sections once: bosses first, trash ("Trash ...") after. -#}
+{% set boss_sections = [] %}
+{% set trash_sections = [] %}
 {% for boss_name, builds in bosses.items() %}
     {% if boss_name.startswith('Trash') %}
-        {% set _ = trash_bosses.append((boss_name, builds)) %}
+        {% set _ = trash_sections.append((boss_name, builds)) %}
     {% else %}
-        {% set _ = regular_bosses.append((boss_name, builds)) %}
+        {% set _ = boss_sections.append((boss_name, builds)) %}
     {% endif %}
 {% endfor %}
+{% set is_top_builds = trial_name == 'Top Builds' %}
+{% set has_padded = namespace(value=false) %}
+{% for boss_name, builds in bosses.items() %}{% for build in builds if build.get_padded_subclasses() %}{% set has_padded.value = true %}{% endfor %}{% endfor %}
+{% set has_padded = has_padded.value %}
+{% set bg_image = trial_name|trial_background_image %}
+{% set csv_name = csv_filename if csv_filename else trial_name.lower().replace("'", "").replace(' ', '-') ~ '-data.csv' %}
 
-{# Render regular boss sections first #}
-{% for boss_name, builds in regular_bosses %}
-<div class="card" id="{{ boss_name.lower().replace(' ', '-').replace("'", "").replace('&', 'and').replace('/', '-').replace(':', '').replace(';', '') }}">
-    <h3 style="color: #38ef7d; margin-bottom: 20px;">{{ boss_name }}</h3>
-    
-    {% if builds %}
-    <table>
-        <caption class="sr-only">Builds for {{ boss_name }}</caption>
-        <thead>
-            <tr>
-                <th scope="col">Role</th>
-                <th scope="col">Build</th>
-                <th scope="col">Signature Sets</th>
-                <th scope="col">Frequency</th>
-                <th scope="col">Metric</th>
-                <th scope="col">Player Character</th>
-                <th scope="col">Details</th>
-            </tr>
-        </thead>
-        <tbody>
-            {% for build in builds %}
-            <tr>
-                <td data-label="Role" style="text-align: center; font-size: 1.5em;">
-                    {% if build.best_player.role == 'dps' %}
-                        <span aria-hidden="true">⚔️</span>
-                        <span class="sr-only">DPS</span>
-                    {% elif build.best_player.role == 'healer' %}
-                        <span aria-hidden="true">✚</span>
-                        <span class="sr-only">Healer</span>
-                    {% elif build.best_player.role == 'tank' %}
-                        <span aria-hidden="true">🛡️</span>
-                        <span class="sr-only">Tank</span>
-                    {% else %}
-                        <span aria-hidden="true">❓</span>
-                        <span class="sr-only">Unknown</span>
-                    {% endif %}
-                </td>
-                <td data-label="Build"><strong>{% for name, is_base, is_padded in build.get_display_parts(abbreviated=True) %}{% if is_padded %}<span class="subclass-padded" title="Not slotted on the bars; assumed from the player's class">{{ name }}</span>{% elif is_base %}<span style="font-weight: 900; color: #fff;">{{ name }}</span>{% else %}{{ name }}{% endif %}{% if not loop.last %} / {% endif %}{% endfor %}</strong></td>
-                <td data-label="Signature Sets">
-                    {% set sorted_sets = build.get_sorted_sets() %}
-                    {% if sorted_sets %}
-                        {% for set_name in sorted_sets %}
-                            <a href="{{ set_name|eso_hub_set_url }}" target="_blank" rel="noopener noreferrer" style="color: #38ef7d; text-decoration: none;">{{ set_name }}</a>{% if not loop.last %}, {% endif %}
-                        {% endfor %}
-                    {% else %}
-                        Various
-                    {% endif %}
-                </td>
-                <td data-label="Frequency">
-                    {{ build.count }} players in {{ build.report_count }} reports
-                </td>
-                <td data-label="Metric">{{ build.best_player.get_primary_metric()|format_metric }} {{ build.best_player.get_primary_metric_name() }}</td>
-                <td data-label="Player Character">{{ build.best_player.player_name }} - {{ build.best_player.character_name }}</td>
-                <td data-label="Details">
-                    <a href="{{ build.trial_name.lower().replace(' ', '-').replace("'", "").replace(':', '').replace(';', '') }}-{{ build.boss_name.lower().replace(' ', '-').replace("'", "").replace('&', 'and').replace('/', '-').replace(':', '').replace(';', '') }}-{{ build.build_slug }}.html" 
-                       style="color: #3498db; text-decoration: none;"
-                       aria-label="View details for {{ build.get_display_name(abbreviated=True) }} build">
-                        View Build →
-                    </a>
-                </td>
-            </tr>
-            {% endfor %}
-        </tbody>
-    </table>
-    {% else %}
-    <p style="color: #a8edea;">No common builds found for this boss.</p>
-    {% endif %}
-</div>
+{{ m.breadcrumb([('Home', 'index.html'), (trial_name, none)]) }}
+
+<section class="card{% if bg_image %} has-art art-right{% endif %} trial-hero"{% if bg_image %} style="--art: url('{{ bg_image }}');"{% endif %} aria-labelledby="trial-title">
+    <div class="card-head">
+        <div>
+            <h1 id="trial-title">{{ trial_name }}</h1>
+            <p class="muted">{% if is_top_builds %}The most common builds by role{% if top_builds_scope %}, {{ top_builds_scope }}{% endif %}{% else %}Common builds from top-performing players across all boss encounters{% endif %}</p>
+            {%- if has_padded %}
+            {{ m.padded_legend('legend') }}
+            {%- endif %}
+        </div>
+        {%- if not hide_download_button %}
+        <a class="btn" href="{{ csv_name }}" download="{{ csv_name }}"
+           title="{% if csv_filename %}Download a CSV of all players' builds from all trials{% else %}Download a CSV of all players' builds found in the top 12 reports for {{ trial_name }}{% endif %}">
+            <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M8 12l-4-4h2.5V2h3v6H12l-4 4z"/><path d="M2 13.5h12V15H2z"/></svg>
+            Download CSV
+        </a>
+        {%- endif %}
+    </div>
+
+    {%- if boss_sections or trash_sections %}
+    <nav class="encounter-nav" aria-label="Encounters">
+        {#- Bosses, then trash on a line of its own: a divider between them would
+            start a line whenever the list wraps -#}
+        {%- for group in [boss_sections, trash_sections] if group %}
+        <ul class="encounter-list">
+            {%- for boss_name, builds in group %}
+            <li><a href="#{{ boss_name|boss_anchor }}">{{ boss_name }}</a></li>
+            {%- endfor %}
+        </ul>
+        {%- endfor %}
+    </nav>
+    {%- endif %}
+</section>
+
+{% for boss_name, builds in boss_sections %}
+<section class="card encounter-section" id="{{ boss_name|boss_anchor }}">
+    <h2>{{ boss_name }}</h2>
+    {%- if builds %}
+    {{ builds_table(boss_name, builds) }}
+    {%- else %}
+    <p class="muted">No common builds found for this boss.</p>
+    {%- endif %}
+</section>
 {% endfor %}
 
-{# Render trash sections at the bottom #}
-{% for boss_name, builds in trash_bosses %}
-<div class="card" style="background: linear-gradient(135deg, rgba(168, 237, 234, 0.1) 0%, rgba(56, 239, 125, 0.1) 100%);" id="{{ boss_name.lower().replace(' ', '-').replace("'", "").replace('&', 'and').replace('/', '-').replace(':', '').replace(';', '') }}">
-    <h3 style="color: #a8edea; margin-bottom: 10px;">{{ boss_name }}</h3>
-    <p style="color: #999; font-size: 0.9em; margin-bottom: 20px;">
-        DPS builds optimized for clearing trash mobs between boss encounters
-    </p>
-    
-    {% if builds %}
-    <table>
-        <caption class="sr-only">Builds for {{ boss_name }}</caption>
-        <thead>
-            <tr>
-                <th scope="col">Role</th>
-                <th scope="col">Build</th>
-                <th scope="col">Signature Sets</th>
-                <th scope="col">Frequency</th>
-                <th scope="col">Metric</th>
-                <th scope="col">Player Character</th>
-                <th scope="col">Details</th>
-            </tr>
-        </thead>
-        <tbody>
-            {% for build in builds %}
-            <tr>
-                <td data-label="Role" style="text-align: center; font-size: 1.5em;">
-                    {% if build.best_player.role == 'dps' %}
-                        <span aria-hidden="true">⚔️</span>
-                        <span class="sr-only">DPS</span>
-                    {% elif build.best_player.role == 'healer' %}
-                        <span aria-hidden="true">✚</span>
-                        <span class="sr-only">Healer</span>
-                    {% elif build.best_player.role == 'tank' %}
-                        <span aria-hidden="true">🛡️</span>
-                        <span class="sr-only">Tank</span>
-                    {% else %}
-                        <span aria-hidden="true">❓</span>
-                        <span class="sr-only">Unknown</span>
-                    {% endif %}
-                </td>
-                <td data-label="Build"><strong>{% for name, is_base, is_padded in build.get_display_parts(abbreviated=True) %}{% if is_padded %}<span class="subclass-padded" title="Not slotted on the bars; assumed from the player's class">{{ name }}</span>{% elif is_base %}<span style="font-weight: 900; color: #fff;">{{ name }}</span>{% else %}{{ name }}{% endif %}{% if not loop.last %} / {% endif %}{% endfor %}</strong></td>
-                <td data-label="Signature Sets">
-                    {% set sorted_sets = build.get_sorted_sets() %}
-                    {% if sorted_sets %}
-                        {% for set_name in sorted_sets %}
-                            <a href="{{ set_name|eso_hub_set_url }}" target="_blank" rel="noopener noreferrer" style="color: #38ef7d; text-decoration: none;">{{ set_name }}</a>{% if not loop.last %}, {% endif %}
-                        {% endfor %}
-                    {% else %}
-                        Various
-                    {% endif %}
-                </td>
-                <td data-label="Frequency">
-                    {{ build.count }} players in {{ build.report_count }} reports
-                </td>
-                <td data-label="Metric">{{ build.best_player.get_primary_metric()|format_metric }} {{ build.best_player.get_primary_metric_name() }}</td>
-                <td data-label="Player Character">{{ build.best_player.player_name }} - {{ build.best_player.character_name }}</td>
-                <td data-label="Details">
-                    <a href="{{ build.trial_name.lower().replace(' ', '-').replace("'", "").replace(':', '').replace(';', '') }}-{{ build.boss_name.lower().replace(' ', '-').replace("'", "").replace('&', 'and').replace('/', '-').replace(':', '').replace(';', '') }}-{{ build.build_slug }}.html" 
-                       style="color: #3498db; text-decoration: none;"
-                       aria-label="View details for {{ build.get_display_name(abbreviated=True) }} build">
-                        View Build →
-                    </a>
-                </td>
-            </tr>
-            {% endfor %}
-        </tbody>
-    </table>
-    {% else %}
-    <p style="color: #a8edea;">No common builds found for this trash encounter.</p>
-    {% endif %}
-</div>
+{% for boss_name, builds in trash_sections %}
+<section class="card encounter-section" id="{{ boss_name|boss_anchor }}">
+    <h2>{{ boss_name }}</h2>
+    <p class="section-note">DPS builds optimized for clearing trash mobs between boss encounters</p>
+    {%- if builds %}
+    {{ builds_table(boss_name, builds) }}
+    {%- else %}
+    <p class="muted">No common builds found for this trash encounter.</p>
+    {%- endif %}
+</section>
 {% endfor %}
-
 {% endblock %}

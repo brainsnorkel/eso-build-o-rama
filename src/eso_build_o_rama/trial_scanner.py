@@ -5,15 +5,88 @@ Orchestrates scanning of ESO Logs trials and building analysis.
 
 import logging
 import asyncio
-from typing import List, Dict, Optional, Any
+from typing import List, Dict, Optional, Any, Tuple
 from datetime import datetime
 
 from .api_client import ESOLogsAPIClient
 from .data_parser import DataParser
 from .build_analyzer import BuildAnalyzer
-from .models import TrialReport, PlayerBuild, CommonBuild
+from .models import TrialReport, PlayerBuild, CommonBuild, normalize_class_name
 
 logger = logging.getLogger(__name__)
+
+# A Class Mastery passive is an always-on buff: it counts only when it covers
+# at least this share of the queried fight window (allows for a death/rez gap).
+MASTERY_MIN_UPTIME = 0.90
+# The game lets a character slot at most two Class Masteries.
+MAX_CLASS_MASTERIES = 2
+MASTERY_LINE_PREFIX = "Class Mastery ("
+
+
+def class_masteries_from_buffs(
+    table_data: Optional[Dict[str, Any]],
+    mastery_passives: Optional[Dict[int, str]],
+    fallback_window_ms: Optional[int] = None,
+) -> Optional[List[str]]:
+    """Class Mastery passive names from one player's source-filtered Buffs table.
+
+    Args:
+        table_data: The Buffs table ``data`` dict (``auras``, ``totalTime``) for
+            the player, or None when the query did not run or failed.
+        mastery_passives: Passive ability id -> name for the player's OWN class
+            only, or None when there is no game data to check against.
+        fallback_window_ms: Fight length to use when the table has no window.
+
+    Returns:
+        None when nothing could be checked (no table, no game data, an empty
+        aura list, or no window); otherwise the names, alphabetical, of the
+        own-class mastery passives up for >= MASTERY_MIN_UPTIME of the window,
+        at most MAX_CLASS_MASTERIES (the highest-uptime ones). [] means checked
+        and none seen; proc-only masteries never appear here.
+    """
+    if table_data is None or mastery_passives is None:
+        return None
+    auras = table_data.get('auras') or []
+    if not auras:
+        # A real player always has auras (mundus, CP, set bonuses); an empty
+        # table means the source id matched nobody, so nothing was checked.
+        return None
+
+    window = table_data.get('totalTime') or 0
+    if not window:
+        start, end = table_data.get('startTime'), table_data.get('endTime')
+        if start is not None and end is not None:
+            window = end - start
+    if not window:
+        window = fallback_window_ms or 0
+    if window <= 0:
+        return None
+
+    uptime_by_name: Dict[str, float] = {}
+    for aura in auras:
+        if not isinstance(aura, dict):
+            continue
+        try:
+            guid = int(aura.get('guid'))
+        except (TypeError, ValueError):
+            continue
+        if guid not in mastery_passives:
+            continue
+        uptime = aura.get('totalUptime') or 0
+        if uptime < MASTERY_MIN_UPTIME * window:
+            continue
+        name = mastery_passives[guid] or aura.get('name') or ""
+        if name and uptime > uptime_by_name.get(name, -1):
+            uptime_by_name[name] = uptime
+
+    ranked = sorted(uptime_by_name.items(), key=lambda item: (-item[1], item[0]))
+    if len(ranked) > MAX_CLASS_MASTERIES:
+        logger.warning(
+            f"{len(ranked)} always-on Class Mastery passives seen "
+            f"({', '.join(name for name, _ in ranked)}); keeping the "
+            f"{MAX_CLASS_MASTERIES} with the highest uptime"
+        )
+    return sorted(name for name, _ in ranked[:MAX_CLASS_MASTERIES])
 
 
 class TrialScanner:
@@ -32,7 +105,45 @@ class TrialScanner:
         self.api_client = api_client or ESOLogsAPIClient()
         self.data_parser = DataParser()
         self.build_analyzer = BuildAnalyzer(update_version=update_version)
-    
+        # The same game data tables skill-line detection uses (None when no
+        # bundle is imported; masteries then stay unchecked).
+        self.game_data = getattr(self.build_analyzer.subclass_analyzer, "game_data", None)
+        self._mastery_passives_by_class: Optional[Dict[str, Dict[int, str]]] = None
+
+    def _mastery_passives(self, class_name: str) -> Optional[Dict[int, str]]:
+        """Class Mastery passive id -> name for one class, from the game data bundle.
+
+        Reads the bundle's abilities of type "passive" on the "Class Mastery
+        (<Class>)" lines. Other entries on those lines (e.g. a mastery's group
+        effect, which allies also carry at full uptime) never count. Malformed
+        entries are skipped. Returns None when there is no game data or the
+        class is not in it, so the caller records masteries as not checked
+        rather than as none.
+        """
+        abilities = getattr(self.game_data, "abilities", None)
+        if not isinstance(abilities, dict):
+            return None
+        if self._mastery_passives_by_class is None:
+            by_class: Dict[str, Dict[int, str]] = {}
+            for ability_id, entry in abilities.items():
+                if not isinstance(entry, dict) or entry.get("type") != "passive":
+                    continue
+                line = entry.get("skill_line")
+                if not isinstance(line, str) or not line.startswith(MASTERY_LINE_PREFIX):
+                    continue
+                owner = entry.get("class")
+                if not isinstance(owner, str) or not owner.strip():
+                    owner = line[len(MASTERY_LINE_PREFIX):].rstrip(")")
+                name = entry.get("name")
+                try:
+                    by_class.setdefault(owner.strip().lower(), {})[int(ability_id)] = (
+                        name if isinstance(name, str) else ""
+                    )
+                except (TypeError, ValueError):
+                    continue
+            self._mastery_passives_by_class = by_class
+        return self._mastery_passives_by_class.get(normalize_class_name(class_name).lower())
+
     @staticmethod
     def _fight_name_matches(fight_name: Optional[str], encounter_name: Optional[str]) -> bool:
         """Return True when a fight's name denotes the given encounter.
@@ -232,7 +343,14 @@ class TrialScanner:
         
         if not valid_players:
             return None
-        
+
+        # Each player keeps its own fight window: after consolidation a build's
+        # best player can come from a different report than the build's
+        # report_code, and the Buffs query must use the player's own fight.
+        for player in valid_players:
+            player.fight_start_time = fight_info.get('startTime')
+            player.fight_end_time = fight_info.get('endTime')
+
         # Create trial report
         # Use the canonical encounter name when available (fight names can vary,
         # e.g. "Z'Maja / Shade of Z'Maja" vs just "Z'Maja")
@@ -506,102 +624,201 @@ class TrialScanner:
         logger.info(f"Completed scanning {len(all_reports)} trials")
         return all_reports
     
+    @staticmethod
+    def _character_key(player: PlayerBuild) -> Tuple[str, str]:
+        """Identity under which buff results may be shared: character name within one report.
+
+        A report is one raid on one megaserver, so a character name names one
+        character there, and their mundus and masteries do not change between
+        its fights. Across reports the same name can be another server's
+        character, or the same character with a different mundus on another
+        night, so results are never shared across reports.
+        """
+        return (player.report_code or "", player.character_name or "")
+
+    @staticmethod
+    def _apply_buff_result(player: PlayerBuild, mundus: Optional[str], masteries: Optional[List[str]]) -> None:
+        """Fill a player's missing mundus and masteries; never overwrite found values."""
+        if mundus and not player.mundus:
+            player.mundus = mundus
+        if masteries is not None and not player.class_masteries:
+            player.class_masteries = list(masteries)
+
+    @staticmethod
+    def _buff_query_target(build: CommonBuild) -> Optional[Tuple[str, int, Optional[int], Optional[int]]]:
+        """(report_code, fight_id, start_ms, end_ms) of the best player's OWN fight.
+
+        The Buffs query filters by the best player's source id, which only names
+        that player inside their own report. A consolidated build's report_code,
+        fight_id and window come from the first instance of the group, which is
+        another report for about half of all builds, so they are not used for the
+        query (beads n76). Returns None when the player has no report code.
+        """
+        player = build.best_player
+        if not player or not player.report_code:
+            return None
+        start, end = player.fight_start_time, player.fight_end_time
+        if (start is None or end is None) and (
+            player.report_code == build.report_code and player.fight_id == build.fight_id
+        ):
+            # Older objects have no window of their own; the build's is the
+            # same fight's here. Otherwise fightIDs alone select the fight.
+            start, end = build.fight_start_time, build.fight_end_time
+        return player.report_code, player.fight_id, start, end
+
+    def _read_buffs_table(
+        self,
+        player: PlayerBuild,
+        table_data: Optional[Dict[str, Any]],
+        source_id: Optional[int],
+        start_time: Optional[int],
+        end_time: Optional[int],
+    ) -> Tuple[Optional[str], Optional[List[str]]]:
+        """(mundus, class_masteries) from one player's Buffs table.
+
+        A malformed table costs only this player: the part that fails to parse
+        is logged and returned as None (not checked), and the scan goes on.
+        Masteries are read only when the query was filtered to the player's
+        source id. Without one, get_player_buffs_table returns every friendly
+        player's buffs, and a same-class ally's always-on passives would be
+        credited to this player, so masteries stay None.
+        """
+        character_name = player.character_name
+        try:
+            auras = (table_data or {}).get('auras') or []
+            mundus_stone = ESOLogsAPIClient.mundus_from_auras(auras)
+        except Exception as e:
+            logger.warning(f"✗ Malformed Buffs table for {character_name}; mundus not read: {e!r}")
+            return None, None
+
+        if not source_id:
+            logger.info(f"No source id for {character_name}; Class Masteries not checked")
+            return mundus_stone, None
+        try:
+            window = (end_time - start_time) if (start_time and end_time) else None
+            masteries = class_masteries_from_buffs(
+                table_data, self._mastery_passives(player.class_name), window
+            )
+        except Exception as e:
+            logger.warning(f"✗ Malformed Buffs table for {character_name}; Class Masteries not read: {e!r}")
+            masteries = None
+        return mundus_stone, masteries
+
     async def fetch_mundus_for_builds(
         self,
         builds: List[CommonBuild]
     ) -> None:
         """
-        Fetch mundus stones for publishable builds only.
+        Fetch mundus stones and always-on Class Masteries for publishable builds only.
         This is much more efficient than querying for every build during fight processing.
-        
+
+        One Buffs query per best player, made in that player's own report and
+        fight; the mundus and the mastery passives both come from its auras.
+        Results are shared with other builds whose best player is the same
+        character in the same report (see _character_key).
+
         Args:
             builds: List of consolidated builds that meet publishing thresholds
         """
         if not builds:
             return
-        
-        logger.info(f"Fetching mundus data for {len(builds)} publishable builds (optimized)")
-        
-        # Track mundus for each character to avoid duplicate queries and share results
-        # Use character name only (not fight-specific) since mundus is character-wide
-        character_mundus_map = {}  # character_name -> mundus_stone
+
+        logger.info(f"Fetching mundus and mastery data for {len(builds)} publishable builds (optimized)")
+
+        # (report_code, character_name) -> (mundus, class_masteries) from a query
+        # that found a mundus; shared with the same character's other builds.
+        character_buffs: Dict[Tuple[str, str], Tuple[str, Optional[List[str]]]] = {}
         successful_queries = 0
         failed_queries = 0
         skipped_queries = 0
-        
+
         for build in builds:
-            if not build.best_player:
+            player = build.best_player
+            if not player:
                 continue
-            
-            # Skip if this player already has mundus (e.g., from previous consolidation)
-            if build.best_player.mundus:
+            character_name = player.character_name
+
+            # Skip if this player was already checked (e.g. the same player
+            # object is the best player of an earlier build in this list)
+            if player.mundus and player.class_masteries is not None:
                 skipped_queries += 1
                 continue
-            
-            character_name = build.best_player.character_name
-            
-            # If we've already queried this character, use their mundus
-            if character_name in character_mundus_map:
-                build.best_player.mundus = character_mundus_map[character_name]
-                logger.info(f"→ Copied mundus '{character_mundus_map[character_name]}' to {character_name} for {build.boss_name}")
+
+            key = self._character_key(player)
+
+            # If we've already queried this character in this report, use their result
+            if key in character_buffs:
+                mundus_stone, masteries = character_buffs[key]
+                self._apply_buff_result(player, mundus_stone, masteries)
+                logger.info(f"→ Copied mundus '{mundus_stone}' and masteries {masteries} to {character_name} for {build.boss_name}")
                 skipped_queries += 1
                 continue
-            
+
+            target = self._buff_query_target(build)
+            if target is None:
+                logger.warning(f"✗ No report code for best player {character_name} of {build.build_slug}; mundus not queried")
+                failed_queries += 1
+                continue
+            report_code, fight_id, start_time, end_time = target
+
             try:
-                character_name = build.best_player.character_name
-                source_id = build.best_player.player_id
-                
-                logger.info(f"Querying mundus for {character_name} (source ID: {source_id})")
-                
-                mundus_stone = await self.api_client.get_player_buffs(
-                    report_code=build.report_code,
-                    fight_ids=[build.fight_id],
+                source_id = player.player_id
+                logger.info(f"Querying buffs for {character_name} (report {report_code}, fight {fight_id}, source ID: {source_id})")
+
+                table_data = await self.api_client.get_player_buffs_table(
+                    report_code=report_code,
+                    fight_ids=[fight_id] if fight_id else [],
                     player_name=character_name,
-                    start_time=build.fight_start_time,
-                    end_time=build.fight_end_time,
+                    start_time=start_time,
+                    end_time=end_time,
                     source_id=source_id
                 )
-                
-                build.best_player.mundus = mundus_stone or ""
-                
-                if mundus_stone:
-                    # Only store successful mundus results (not empty strings)
-                    character_mundus_map[character_name] = mundus_stone
-                    logger.info(f"✓ Found mundus stone for {character_name}: {mundus_stone}")
-                    logger.debug(f"  Set mundus '{mundus_stone}' on best_player object id={id(build.best_player)}")
-                    successful_queries += 1
-                else:
-                    # Don't store empty results - let other boss fights try
-                    logger.warning(f"✗ No mundus stone found for {character_name} in this fight (will try other bosses)")
-                    failed_queries += 1
-                    
             except Exception as e:
                 logger.warning(f"Failed to get mundus data for {character_name}: {e}")
-                build.best_player.mundus = ""
                 # Don't store exception results - let other boss fights try
                 failed_queries += 1
-        
-        # Second pass: Copy successful mundus to builds that failed
+                continue
+
+            mundus_stone, masteries = self._read_buffs_table(
+                player, table_data, source_id, start_time, end_time
+            )
+            self._apply_buff_result(player, mundus_stone, masteries)
+
+            if mundus_stone:
+                # Only store successful mundus results (not empty strings)
+                character_buffs[key] = (mundus_stone, masteries)
+                logger.info(f"✓ Found mundus stone for {character_name}: {mundus_stone}; masteries: {masteries}")
+                successful_queries += 1
+            else:
+                # Don't store empty results - let other boss fights try
+                logger.warning(f"✗ No mundus stone found for {character_name} in this fight (will try other bosses)")
+                failed_queries += 1
+
+        # Second pass: Copy successful results to builds that failed
         # This handles cases where a character fails on one boss but succeeds on another
         backfill_count = 0
         for build in builds:
-            if not build.best_player:
+            player = build.best_player
+            if not player:
                 continue
-            
-            character_name = build.best_player.character_name
-            
-            # If this build doesn't have mundus but we found it for this character elsewhere
-            if not build.best_player.mundus and character_name in character_mundus_map:
-                build.best_player.mundus = character_mundus_map[character_name]
-                logger.info(f"→ Backfilled mundus '{character_mundus_map[character_name]}' to {character_name} for {build.boss_name}")
-                backfill_count += 1
-        
+            key = self._character_key(player)
+
+            # If this build lacks mundus (or masteries) but we found them for this character elsewhere in the report
+            if key in character_buffs and (not player.mundus or player.class_masteries is None):
+                mundus_stone, masteries = character_buffs[key]
+                before = (player.mundus, player.class_masteries)
+                self._apply_buff_result(player, mundus_stone, masteries)
+                if (player.mundus, player.class_masteries) != before:
+                    logger.info(f"→ Backfilled mundus '{mundus_stone}' and masteries {masteries} to {player.character_name} for {build.boss_name}")
+                    backfill_count += 1
+
+        with_masteries = sum(1 for b in builds if b.best_player and b.best_player.class_masteries)
         logger.info(
             f"Mundus fetch complete: {successful_queries} successful, "
             f"{failed_queries} failed, {skipped_queries} skipped (already had data), "
-            f"{backfill_count} backfilled"
+            f"{backfill_count} backfilled; {with_masteries} best players with Class Masteries"
         )
-    
+
     async def get_publishable_builds(
         self,
         all_reports: Dict[str, List[TrialReport]]
@@ -643,18 +860,24 @@ class TrialScanner:
             # Find the best player across all instances
             best_player = max(all_players, key=lambda p: p.dps)
             
-            # Preserve mundus from any instance of the same character if available
-            if not best_player.mundus:
+            # Preserve mundus (and masteries) from another instance of the same
+            # character in the same report (e.g. the other trash fight) if available
+            if not best_player.mundus or best_player.class_masteries is None:
+                best_key = self._character_key(best_player)
                 for player in all_players:
-                    if player.character_name == best_player.character_name and player.mundus:
-                        best_player.mundus = player.mundus
-                        logger.debug(f"Copied mundus '{player.mundus}' to consolidated best player {best_player.character_name}")
+                    if (player is not best_player
+                            and self._character_key(player) == best_key
+                            and player.mundus):
+                        self._apply_buff_result(best_player, player.mundus, player.class_masteries)
+                        logger.debug(f"Copied mundus '{player.mundus}' and masteries {player.class_masteries} to consolidated best player {best_player.character_name}")
                         break
-            
+
             # Count unique reports
             unique_reports = set(player.report_code for player in all_players if player.report_code)
-            
-            # Preserve fight context from first build instance for mundus queries
+
+            # Fight context comes from the first build instance. It is NOT the
+            # best player's fight when they came from another report; the buff
+            # query uses the best player's own report and fight instead.
             first_build = builds[0]
             
             # Create consolidated build

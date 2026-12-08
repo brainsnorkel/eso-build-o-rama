@@ -29,6 +29,13 @@ from src.eso_build_o_rama.models import CLASS_SKILL_LINES  # noqa: E402
 NON_BUILD_PAGES = {"index.html", "about.html", "tldr-top-builds.html", "build-finder.html"}
 CANONICAL_CLASS_SLUGS = {name.lower() for name in CLASS_SKILL_LINES}
 VALID_ROLES = {"dps", "healer", "tank"}
+# Unknown mundus share per trial above which check 3 fails: Unknown on most of one
+# trial's build pages is what a broken buff query looks like (get_player_buffs_table
+# returns None on any error and the run still succeeds). Live u51 peaks at 52%
+# (Hel Ra Citadel, 14 of 27); a broken query gives about 100%.
+UNKNOWN_MUNDUS_LIMIT = 0.8
+UNKNOWN_MUNDUS_MIN_PAGES = 5
+MUNDUS_VALUE = re.compile(r'<div class="label">Mundus</div>\s*<div class="value">(.*?)</div>', re.S)
 
 
 class DeploymentChecker:
@@ -197,8 +204,37 @@ class DeploymentChecker:
             
         return self.checks_failed == 0
         
+    def _check_unknown_mundus_share(self, build_pages, trial_names) -> None:
+        """Fail when more than UNKNOWN_MUNDUS_LIMIT of one trial's build pages
+        (at least UNKNOWN_MUNDUS_MIN_PAGES) show an Unknown mundus. Top Builds pages
+        mix trials and are skipped; pages without a Mundus field are left to the
+        sample check."""
+        prefixes = {name.replace("'", ""): name for name in trial_names}   # file names drop apostrophes
+        shares = {}
+        for page in build_pages:
+            owner = max((s for s in prefixes if page.stem.startswith(s + "-")), key=len, default=None)
+            if owner is None:
+                continue
+            found = MUNDUS_VALUE.search(page.read_text(encoding="utf-8", errors="replace"))
+            if not found:
+                continue
+            value = re.sub(r"<[^>]+>", "", found.group(1)).strip()
+            counts = shares.setdefault(owner, [0, 0])
+            counts[0] += value in ("", "Unknown")
+            counts[1] += 1
+        for owner, (unknown, total) in sorted(shares.items()):
+            if total >= UNKNOWN_MUNDUS_MIN_PAGES and unknown > total * UNKNOWN_MUNDUS_LIMIT:
+                self.log_error(f"{prefixes[owner]}: Mundus is Unknown on {unknown} of {total} build pages "
+                               f"(more than {UNKNOWN_MUNDUS_LIMIT:.0%}): mundus detection may be broken")
+
     def check_3_build_pages(self) -> bool:
-        """Check 3: Build pages have best player, mundus (not unknown), and ability icons."""
+        """Check 3: Build pages have a best player, a Mundus field and ability icons.
+
+        An Unknown mundus is allowed (a warning): some model players have no
+        mundus in the logs, and the page says so. Unknown on more than 80% of one
+        trial's build pages (at least 5) is an error: that looks like broken
+        detection, not data. A missing Mundus field is broken markup and fails
+        the check."""
         print("\n" + "="*60)
         print("CHECK 3: Build Pages Content")
         print("="*60)
@@ -222,8 +258,10 @@ class DeploymentChecker:
             return False
             
         print(f"Found {len(build_pages)} build pages to check")
-        
-        # Check a sample of build pages (first 10, or all if less)
+
+        # Check a sample of build pages (first 10 by filename, or all if less).
+        # Sorted so the sample does not depend on filesystem listing order.
+        build_pages.sort(key=lambda p: p.name)
         sample_size = min(10, len(build_pages))
         for build_file in build_pages[:sample_size]:
             soup = self.read_html(build_file)
@@ -261,9 +299,9 @@ class DeploymentChecker:
                 continue
                 
             if mundus_value == "Unknown" or not mundus_value:
-                self.log_error(f"{build_name}: Mundus is Unknown or empty")
-                continue
-                
+                # no mundus recorded for the model player: shown as Unknown, allowed
+                self.log_warning(f"{build_name}: Mundus is Unknown (none recorded for the model player)")
+
             # Check for ability icons (build_page.html: div.abilities-bar > div.ability > img.ability-icon)
             ability_slots = soup.select('div.abilities-bar > div.ability')
             if not ability_slots:
@@ -294,7 +332,11 @@ class DeploymentChecker:
             self.log_success(f"{build_name[:40]}...: Player={player_name[:20]}, Mundus={mundus_value}")
             
         print(f"\n✓ Checked {sample_size} of {len(build_pages)} build pages")
-        
+
+        # Every page, not the sample: CI rescans one trial per run, and the sample
+        # is always the alphabetically first trial.
+        self._check_unknown_mundus_share(build_pages, trial_names)
+
         return self.checks_failed == 0
         
     def check_4_build_finder(self) -> bool:

@@ -7,7 +7,6 @@ import asyncio
 import json
 import logging
 import os
-import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -22,7 +21,6 @@ from .trial_scanner import TrialScanner
 from .page_generator import PageGenerator
 from .models import CommonBuild
 from .data_store import DataStore, CorruptedBuildsFileError
-from .social_preview_generator import SocialPreviewGenerator
 from .csv_exporter import CSVExporter
 
 # Configure logging
@@ -205,6 +203,7 @@ class ESOBuildORM:
                 self.page_generator.generate_root_robots_txt(self.get_version())
             except Exception as e:
                 logger.warning(f"Failed to generate root-level pages: {e}")
+        self.page_generator.prune_social_cards()
 
     async def run(self, test_mode: bool = False, trial_name: Optional[str] = None, trial_id: Optional[int] = None,
             regenerate_only: bool = False):
@@ -231,15 +230,6 @@ class ESOBuildORM:
                 logger.warning(f"Could not get initial API usage data: {e}")
         
         try:
-            # Generate social media preview images first
-            # Skip in CI to use pre-optimized versions from repo
-            skip_social_gen = os.getenv('SKIP_SOCIAL_PREVIEW_GENERATION', 'false').lower() == 'true'
-            if not skip_social_gen:
-                logger.info("Generating social media preview images...")
-                self._generate_social_previews()
-            else:
-                logger.info("Skipping social preview generation (using pre-optimized versions from repo)")
-            
             # Load trials data
             if regenerate_only:
                 logger.info("Regenerate-only mode: rebuilding pages from saved builds.json without scanning")
@@ -378,6 +368,7 @@ class ESOBuildORM:
                     logger.info(f"Generated root robots.txt: {root_robots_path}")
                 except Exception as e:
                     logger.warning(f"Failed to generate root-level pages: {e}")
+            self.page_generator.prune_social_cards()
             logger.info(f"Generated {len(generated_files)} HTML files")
             
             # Print summary
@@ -486,67 +477,6 @@ class ESOBuildORM:
             return most_common
         
         return "unknown"
-    
-    def _generate_social_previews(self):
-        """Generate social media preview images."""
-        try:
-            output_dir = self.get_output_directory()
-            is_develop = 'dev' in output_dir.lower()
-            
-            # Generate to the correct output directory's static folder
-            output_static_dir = Path(output_dir) / "static"
-            output_static_dir.mkdir(parents=True, exist_ok=True)
-            
-            # Also generate to main static directory for reference
-            main_static_dir = Path("static")
-            main_static_dir.mkdir(exist_ok=True)
-            
-            # Generate preview to main static dir first
-            generator = SocialPreviewGenerator(static_dir=str(main_static_dir))
-            
-            # Generate main preview (home page)
-            main_preview = generator.create_main_preview(is_develop)
-            logger.info(f"Generated main social preview: {main_preview}")
-            
-            # Generate build preview (build pages)
-            build_preview = generator.create_build_preview(
-                build_name="Magicka Sorcerer",
-                trial_name="Hel Ra Citadel", 
-                boss_name="The Warrior",
-                dps="120,000",
-                player_name="TopPlayer",
-                is_develop=is_develop
-            )
-            logger.info(f"Generated build social preview: {build_preview}")
-            
-            # Generate about page preview
-            about_preview = generator.create_about_preview(is_develop)
-            logger.info(f"Generated about social preview: {about_preview}")
-            
-            # Generate TL;DR page preview
-            tldr_preview = generator.create_tldr_preview(is_develop)
-            logger.info(f"Generated TL;DR social preview: {tldr_preview}")
-            
-            # Generate trial-specific previews
-            trial_names = [
-                'Aetherian Archive', 'Hel Ra Citadel', 'Sanctum Ophidia',
-                'Maw of Lorkhaj', 'The Halls of Fabrication', 'Asylum Sanctorium',
-                'Cloudrest', 'Sunspire', 'Kyne\'s Aegis', 'Rockgrove',
-                'Dreadsail Reef', 'Sanity\'s Edge', 'Lucent Citadel', 'Ossein Cage'
-            ]
-            
-            for trial_name in trial_names:
-                trial_preview = generator.create_trial_preview(trial_name, is_develop)
-                logger.info(f"Generated trial preview for {trial_name}: {trial_preview}")
-            
-            # Copy all generated previews to output directory's static folder
-            for preview_file in main_static_dir.glob("social-preview*.png"):
-                shutil.copy2(preview_file, output_static_dir / preview_file.name)
-            
-            logger.info(f"Copied social previews to {output_static_dir}")
-            
-        except Exception as e:
-            logger.warning(f"Failed to generate social media previews: {e}")
     
     def _print_summary(
         self,

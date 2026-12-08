@@ -40,7 +40,7 @@ python3 scripts/deployment_check.py
 
 ### Check 3: Build Pages Content
 - ✅ Best player name is displayed (not "Unknown")
-- ✅ Mundus stone is set (not "Unknown" or empty)
+- ✅ Mundus field is present (an "Unknown" mundus, meaning none was recorded for the model player, is a warning, not a failure; Unknown on more than 80% of one trial's build pages (at least 5) fails the check, since that looks like broken mundus detection)
 - ⚠️  Ability icons are present (warning if missing; slots are `div.abilities-bar > div.ability`,
   icon paths are resolved relative to the page)
 

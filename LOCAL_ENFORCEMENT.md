@@ -92,7 +92,7 @@ Every check validates:
 ✅ **Check 2**: Trial pages have ≥1 boss and ≥1 build
 ✅ **Check 3**: Build pages have:
   - Best player name (not "Unknown")
-  - Mundus stone populated (not "Unknown")
+  - A Mundus field (an "Unknown" mundus is a warning; Unknown on more than 80% of one trial's build pages (at least 5) fails the check, since that looks like broken mundus detection)
   - No missing ability icons
 
 ## ⚠️ Bypassing Checks (Emergency Only)

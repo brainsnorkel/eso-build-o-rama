@@ -12,204 +12,212 @@
 
 {% block og_description %}Discover the best ESO builds from top-performing players derived from real log data. Complete trial builds, gear sets, and strategies for all Elder Scrolls Online trials based on real ESO Logs data.{% endblock %}
 
-{% block og_image_alt %}ESOBuild.com - Meta Build Explorer for The Elder Scrolls Online from real log data{% endblock %}
-
 {% block twitter_title %}ESOBuild.com - ESO Trial Builds from real log data{% endblock %}
 
 {% block twitter_description %}Best ESO builds from top players derived from real log data. Trial builds, gear sets, and strategies for all Elder Scrolls Online trials.{% endblock %}
 
-{% block twitter_image_alt %}ESOBuild.com - Meta Build Explorer for The Elder Scrolls Online from real log data{% endblock %}
+{% block page_styles %}
+        .page-head {
+            margin-bottom: var(--sp-5);
+        }
+
+        .page-head p {
+            color: var(--text-muted);
+        }
+
+        .tile-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+            gap: var(--sp-4);
+        }
+
+        /* One clickable tile per trial; the art is a band across the top (.art-top) */
+        .tile {
+            display: flex;
+            flex-direction: column;
+            min-height: 280px;
+            padding: var(--sp-4) var(--sp-5) var(--sp-5);
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            color: var(--text);
+            text-decoration: none;
+        }
+
+        .tile:hover {
+            color: var(--text);
+            border-color: var(--accent);
+        }
+
+        .tile h3 {
+            margin: 0;
+            font-size: 1.125rem;
+            color: var(--link);
+        }
+
+        .tile:hover h3 {
+            text-decoration: underline;
+            text-underline-offset: 2px;
+        }
+
+        .tile-time {
+            font-size: 0.8125rem;
+            color: var(--text-muted);
+        }
+
+        .tile-body {
+            display: flex;
+            flex-direction: column;
+            flex-grow: 1;
+            margin-top: var(--sp-3);
+            padding-top: var(--sp-3);
+            border-top: 1px solid var(--border-strong);
+            font-size: 0.9375rem;
+        }
+
+        .tile-label {
+            font-size: 0.8125rem;
+            font-weight: 600;
+            color: var(--text-muted);
+        }
+
+        .tile-build {
+            font-weight: 600;
+            color: var(--text-heading);
+        }
+
+        .tile-sets,
+        .tile-boss {
+            font-size: 0.8125rem;
+            color: var(--text-muted);
+            margin-top: 2px;
+        }
+
+        .tile-foot {
+            margin-top: auto;
+            padding-top: var(--sp-3);
+        }
+
+        .tile-role + .tile-role {
+            margin-top: var(--sp-2);
+        }
+
+        .tile-role .tile-sets {
+            padding-left: calc(1.125em + 6px);
+        }
+
+        /* A space follows the icon and the Trash label; the margin tops it up */
+        .tile-role .ri {
+            margin-right: 2px;
+        }
+
+        .tile-trash {
+            display: inline-block;
+            margin-right: 2px;
+            font-size: 0.75rem;
+            font-weight: 600;
+            color: var(--text-muted);
+        }
+
+        /* Wraps so large text puts the metric under the player instead of
+           clipping it at the tile's edge */
+        .tile-player {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            align-items: flex-start;
+            gap: var(--sp-1) var(--sp-3);
+            margin-top: auto;
+            padding-top: var(--sp-3);
+        }
+
+        .tile-metric {
+            font-weight: 600;
+            color: var(--text);
+        }
+
+        @media (max-width: 768px) {
+            .tile {
+                min-height: 0;
+                padding: var(--sp-4);
+            }
+        }
+
+        .tile-empty {
+            margin: auto 0;
+            text-align: center;
+            color: var(--text-muted);
+        }
+{% endblock %}
 
 {% block content %}
-<div class="card">
-    <h2>Top Builds for Elder Scrolls Online Trials</h2>
-    <p style="margin-bottom: 20px; color: #a8edea;">
-        Select a trial to view boss-specific builds selected from top-scoring log reports
-    </p>
-    
-    <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 20px;">
-        <!-- TL;DR Card (FIRST POSITION) -->
-        <a href="tldr-top-builds.html" 
-           style="text-decoration: none;"
-           aria-label="View Top Builds">
-            <div style="background: linear-gradient(135deg, rgba(56, 239, 125, 0.1) 0%, rgba(17, 153, 142, 0.1) 100%), url('static/trial-backgrounds/top-builds.png'); 
-                        background-size: cover;
-                        background-position: center;
-                        background-blend-mode: overlay;
-                        padding: 15px 20px 20px 20px; 
-                        border-radius: 12px; 
-                        border: 1px solid rgba(56, 239, 125, 0.3);
-                        transition: all 0.3s ease;
-                        cursor: pointer;
-                        position: relative;
-                        overflow: hidden;
-                        height: 320px;
-                        display: flex;
-                        flex-direction: column;
-                        justify-content: space-between;"
-                 onmouseover="this.style.borderColor='rgba(56, 239, 125, 0.6)'; this.style.transform='translateY(-5px)'; this.style.boxShadow='0 8px 20px rgba(56, 239, 125, 0.3)';"
-                 onmouseout="this.style.borderColor='rgba(56, 239, 125, 0.3)'; this.style.transform='translateY(0)'; this.style.boxShadow='none';">
-                
-                <!-- Dark overlay for better text readability -->
-                <div style="position: absolute; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0, 0, 0, 0.5); border-radius: 12px; z-index: 0;"></div>
-                
-                <div style="position: relative; z-index: 1; height: 100%; display: flex; flex-direction: column; justify-content: space-between;">
-                    <!-- Header section -->
-                    <div>
-                        <h3 style="color: #38ef7d; margin-top: 0; margin-bottom: 5px; text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.8);">Top Builds</h3>
-                        {% if generated_date %}
-                        <div style="font-size: 0.7em; color: rgba(168, 237, 234, 0.7); margin-bottom: 10px; text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.8);">
-                            <span class="trial-timestamp" data-utc="{{ generated_date }}">{{ generated_date }}</span>
-                        </div>
-                        {% endif %}
-                    </div>
-                    
-                    <!-- Top builds by role -->
-                    {% if aggregated_builds %}
-                    <div style="margin-top: 15px; padding-top: 15px; border-top: 1px solid rgba(255, 255, 255, 0.1); flex-grow: 1; display: flex; flex-direction: column; justify-content: space-between;">
-                        <div>
-                            {% for role, builds in aggregated_builds.items() %}
-                                {% if builds %}
-                                    {% set top_build = builds[0] %}
-                                    <div style="margin-bottom: 8px; font-size: 0.85em;">
-                                        {% if role == 'dps' %}
-                                            <span style="color: #ff6b6b; font-size: 1.2em;">⚔️</span>
-                                        {% elif role == 'healer' %}
-                                            <span style="color: #4ecdc4; font-size: 1.2em;">✚</span>
-                                        {% elif role == 'tank' %}
-                                            <span style="color: #45b7d1; font-size: 1.2em;">🛡️</span>
-                                        {% elif role == 'trash' %}
-                                            <span style="color: #a8edea; font-size: 1.2em;">🗑️</span>
-                                        {% endif %}
-                                        <span style="color: #fff; font-weight: 600; text-shadow: 1px 1px 3px rgba(0, 0, 0, 0.8);">{{ top_build.get_display_name(abbreviated=True) }}</span>
-                                        <div style="font-size: 0.8em; color: #a8edea; margin-top: 2px; text-shadow: 1px 1px 3px rgba(0, 0, 0, 0.8);">
-                                            {% for set_name in top_build.get_sorted_sets() %}
-                                                {{ set_name }}{% if not loop.last %}, {% endif %}
-                                            {% endfor %}
-                                        </div>
-                                    </div>
-                                {% endif %}
-                            {% endfor %}
-                        </div>
-                    </div>
-                    {% endif %}
-                </div>
+{% import "_macros.html" as m %}
+<div class="page-head">
+    <h1>Top builds for Elder Scrolls Online trials</h1>
+    <p>Select a trial to view boss-specific builds selected from top-scoring log reports</p>
+</div>
+
+<h2 class="sr-only">Trials</h2>
+<div class="tile-grid">
+    <!-- TL;DR tile (first position) -->
+    <a href="tldr-top-builds.html" class="tile has-art art-top" style="--art: url('static/trial-backgrounds/top-builds.png');" aria-labelledby="tile-top-name"{% if generated_date or aggregated_builds %} aria-describedby="{% if generated_date %}tile-top-time{% endif %}{% if generated_date and aggregated_builds %} {% endif %}{% if aggregated_builds %}tile-top-body{% endif %}"{% endif %}>
+        <h3 id="tile-top-name">Top Builds</h3>
+        {% if generated_date %}
+        <div class="tile-time" id="tile-top-time"><span class="trial-timestamp" data-utc="{{ generated_date }}">{{ generated_date }}</span></div>
+        {% endif %}
+        {% if aggregated_builds %}
+        <div class="tile-body" id="tile-top-body">
+            {% for role, builds in aggregated_builds.items() %}
+            {% if builds %}
+            {% set top_build = builds[0] %}
+            <div class="tile-role">
+                <div>{% if role == 'trash' %}<span class="tile-trash">Trash</span>{% else %}{{ m.role_icon(role) }}{% endif %} <span class="tile-build">{{ top_build.get_display_name(abbreviated=True) }}</span></div>
+                <div class="tile-sets">{{ top_build.get_sorted_sets()|join(', ') }}</div>
             </div>
-        </a>
-        
-        <!-- Build Finder Card -->
-        <a href="build-finder.html" 
-           style="text-decoration: none;"
-           aria-label="Open the Build Finder">
-            <div style="background: linear-gradient(135deg, rgba(56, 239, 125, 0.1) 0%, rgba(17, 153, 142, 0.1) 100%), url('static/trial-backgrounds/top-builds.png'); 
-                        background-size: cover;
-                        background-position: center;
-                        background-blend-mode: overlay;
-                        padding: 15px 20px 20px 20px; 
-                        border-radius: 12px; 
-                        border: 1px solid rgba(56, 239, 125, 0.3);
-                        transition: all 0.3s ease;
-                        cursor: pointer;
-                        position: relative;
-                        overflow: hidden;
-                        height: 320px;
-                        display: flex;
-                        flex-direction: column;
-                        justify-content: space-between;"
-                 onmouseover="this.style.borderColor='rgba(56, 239, 125, 0.6)'; this.style.transform='translateY(-5px)'; this.style.boxShadow='0 8px 20px rgba(56, 239, 125, 0.3)';"
-                 onmouseout="this.style.borderColor='rgba(56, 239, 125, 0.3)'; this.style.transform='translateY(0)'; this.style.boxShadow='none';">
-                
-                <!-- Dark overlay for better text readability -->
-                <div style="position: absolute; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0, 0, 0, 0.5); border-radius: 12px; z-index: 0;"></div>
-                
-                <div style="position: relative; z-index: 1; height: 100%; display: flex; flex-direction: column; justify-content: space-between;">
-                    <div>
-                        <h3 style="color: #38ef7d; margin-top: 0; margin-bottom: 5px; text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.8);">Build Finder</h3>
-                        <p style="color: #fff; font-weight: 600; margin: 10px 0 0 0; text-shadow: 1px 1px 3px rgba(0, 0, 0, 0.8);">Filter every top build by class and role</p>
-                    </div>
-                    <div style="padding-top: 15px; border-top: 1px solid rgba(255, 255, 255, 0.1); font-size: 0.85em; color: #a8edea; text-shadow: 1px 1px 3px rgba(0, 0, 0, 0.8);">
-                        Choose a class · Choose a role · Jump to the build or its ESO Logs report
-                    </div>
-                </div>
+            {% endif %}
+            {% endfor %}
+        </div>
+        {% endif %}
+    </a>
+
+    <!-- Build Finder tile -->
+    <a href="build-finder.html" class="tile has-art art-top" style="--art: url('static/trial-backgrounds/top-builds.png');" aria-labelledby="tile-finder-name" aria-describedby="tile-finder-body">
+        <h3 id="tile-finder-name">Build Finder</h3>
+        <div class="tile-body" id="tile-finder-body">
+            <div class="tile-build">Filter every top build by class and role</div>
+            <div class="tile-sets tile-foot">Choose a class · Choose a role · Jump to the build or its ESO Logs report</div>
+        </div>
+    </a>
+
+    <!-- One tile per trial -->
+    {% for trial in trials %}
+    {% set bg = trial.name|trial_background_image %}
+    {% set tid = 'tile-' ~ loop.index %}
+    <a href="{{ trial.slug }}.html" class="tile{% if bg %} has-art art-top{% endif %}"{% if bg %} style="--art: url('{{ bg }}');"{% endif %} aria-labelledby="{{ tid }}-name" aria-describedby="{% if trial.last_updated %}{{ tid }}-time {% endif %}{{ tid }}-body">
+        <h3 id="{{ tid }}-name">{{ trial.name }}</h3>
+        {% if trial.last_updated %}
+        <div class="tile-time" id="{{ tid }}-time"><span class="trial-timestamp" data-utc="{{ trial.last_updated }}">{{ trial.last_updated }}</span></div>
+        {% endif %}
+        {% if trial.has_data %}
+        {% set top = trial.top_build %}
+        <div class="tile-body" id="{{ tid }}-body">
+            <div class="tile-label">Top performing build</div>
+            <div class="tile-build">{{ top.get_display_name(abbreviated=True) }}</div>
+            <div class="tile-sets">{{ top.get_sorted_sets()|join(', ') }}</div>
+            <div class="tile-boss">Encounter: {{ top.boss_name }}</div>
+            <div class="tile-player">
+                <div>{{ m.player_cell(top.best_player) }}</div>
+                <span class="tile-metric num">{{ top.best_player.get_primary_metric()|format_metric }} {{ top.best_player.get_primary_metric_name() }}</span>
             </div>
-        </a>
-        
-        <!-- Regular trial cards -->
-        {% for trial in trials %}
-        <a href="{{ trial.slug }}.html" 
-           style="text-decoration: none;"
-           aria-label="View builds for {{ trial.name }}">
-            <div style="background: linear-gradient(135deg, rgba(56, 239, 125, 0.1) 0%, rgba(17, 153, 142, 0.1) 100%){% if trial.name|trial_background_image %}, url('{{ trial.name|trial_background_image }}'){% endif %}; 
-                        background-size: cover;
-                        background-position: center;
-                        background-blend-mode: overlay;
-                        padding: 15px 20px 20px 20px; 
-                        border-radius: 12px; 
-                        border: 1px solid rgba(56, 239, 125, 0.3);
-                        transition: all 0.3s ease;
-                        cursor: pointer;
-                        position: relative;
-                        overflow: hidden;
-                        height: 320px;
-                        display: flex;
-                        flex-direction: column;
-                        justify-content: space-between;"
-                 onmouseover="this.style.borderColor='rgba(56, 239, 125, 0.6)'; this.style.transform='translateY(-5px)'; this.style.boxShadow='0 8px 20px rgba(56, 239, 125, 0.3)';"
-                 onmouseout="this.style.borderColor='rgba(56, 239, 125, 0.3)'; this.style.transform='translateY(0)'; this.style.boxShadow='none';">
-                
-                <!-- Dark overlay for better text readability -->
-                <div style="position: absolute; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0, 0, 0, 0.5); border-radius: 12px; z-index: 0;"></div>
-                
-                <div style="position: relative; z-index: 1; height: 100%; display: flex; flex-direction: column; justify-content: space-between;">
-                    <!-- Header section -->
-                    <div>
-                        <h3 style="color: #38ef7d; margin-top: 0; margin-bottom: 5px; text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.8);">{{ trial.name }}</h3>
-                        {% if trial.last_updated %}
-                        <div style="font-size: 0.7em; color: rgba(168, 237, 234, 0.7); margin-bottom: 10px; text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.8);">
-                            <span class="trial-timestamp" data-utc="{{ trial.last_updated }}">{{ trial.last_updated }}</span>
-                        </div>
-                        {% endif %}
-                    </div>
-                
-                    <!-- Content section -->
-                    {% if trial.has_data %}
-                    <div style="margin-top: 15px; padding-top: 15px; border-top: 1px solid rgba(255, 255, 255, 0.1); flex-grow: 1; display: flex; flex-direction: column; justify-content: space-between;">
-                        <div>
-                            <div style="font-size: 0.9em; color: #a8edea; margin-bottom: 5px; text-shadow: 1px 1px 3px rgba(0, 0, 0, 0.8);">Top Performing Build:</div>
-                            <div style="font-weight: 600; color: #fff; text-shadow: 1px 1px 3px rgba(0, 0, 0, 0.8);">{{ trial.top_build.get_display_name(abbreviated=True) }}</div>
-                            <div style="font-size: 0.8em; color: #a8edea; margin-top: 5px; text-shadow: 1px 1px 3px rgba(0, 0, 0, 0.8);">
-                                {% for set_name in trial.top_build.get_sorted_sets() %}
-                                    {{ set_name }}{% if not loop.last %}, {% endif %}
-                                {% endfor %}
-                            </div>
-                            <div style="font-size: 0.85em; color: #a8edea; margin-top: 5px; text-shadow: 1px 1px 3px rgba(0, 0, 0, 0.8);">Encounter: {{ trial.top_build.boss_name }}</div>
-                        </div>
-                        
-                        <!-- Player info at bottom -->
-                        <div style="margin-top: 10px; font-size: 0.9em;">
-                            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 2px;">
-                                <span style="color: #a8edea; text-shadow: 1px 1px 3px rgba(0, 0, 0, 0.8);">{{ trial.top_build.best_player.player_name }}</span>
-                                <span style="color: #38ef7d; font-weight: 600; text-shadow: 1px 1px 3px rgba(0, 0, 0, 0.8);">{{ trial.top_build.best_player.get_primary_metric()|format_metric }} {{ trial.top_build.best_player.get_primary_metric_name() }}</span>
-                            </div>
-                            <div style="color: #a8edea; text-shadow: 1px 1px 3px rgba(0, 0, 0, 0.8); font-size: 0.95em;">{{ trial.top_build.best_player.character_name }}</div>
-                        </div>
-                    </div>
-                    {% else %}
-                    <!-- No data message -->
-                    <div style="margin-top: 15px; padding-top: 15px; border-top: 1px solid rgba(255, 255, 255, 0.1); flex-grow: 1; display: flex; flex-direction: column; justify-content: center;">
-                        <div style="text-align: center; color: rgba(168, 237, 234, 0.6); font-style: italic; text-shadow: 1px 1px 3px rgba(0, 0, 0, 0.8);">
-                            No leaderboard data (yet)
-                        </div>
-                        <div style="text-align: center; color: rgba(168, 237, 234, 0.4); font-size: 0.85em; margin-top: 5px; text-shadow: 1px 1px 3px rgba(0, 0, 0, 0.8);">
-                            Check back soon
-                        </div>
-                    </div>
-                    {% endif %}
-                </div>
-            </div>
-        </a>
-        {% endfor %}
-    </div>
+        </div>
+        {% else %}
+        <div class="tile-body" id="{{ tid }}-body">
+            <p class="tile-empty">No leaderboard data (yet)<br>
+            Check back soon</p>
+        </div>
+        {% endif %}
+    </a>
+    {% endfor %}
 </div>
 
 <script>

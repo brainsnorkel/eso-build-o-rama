@@ -1,0 +1,113 @@
+{
+ "_note": "Same fight, source 12 'Thrasos thoughts', pure Arcanist. Only proc effects (263411 Unbound Potential 72.7%, 263369 Abyssal Emergence 25%) and other classes' group buffs (263306/263307, 268274, 268257); no passive ids.",
+ "_source": "buffs_Hkbf_17_src12.json",
+ "auras": [
+  {
+   "name": "Wind Walker",
+   "guid": 45565,
+   "type": 2,
+   "abilityIcon": "ability_armor_011",
+   "totalUptime": 119554,
+   "totalUses": 1
+  },
+  {
+   "name": "Sprinter",
+   "guid": 142079,
+   "type": 2,
+   "abilityIcon": "ability_mage_065",
+   "totalUptime": 119554,
+   "totalUses": 1
+  },
+  {
+   "name": "Unbound Potential",
+   "guid": 263411,
+   "type": 2,
+   "abilityIcon": "passive_arcanist_04",
+   "totalUptime": 86862,
+   "totalUses": 6
+  },
+  {
+   "name": "Major Berserk",
+   "guid": 263306,
+   "type": 2,
+   "abilityIcon": "ability_mage_065",
+   "totalUptime": 33038,
+   "totalUses": 1
+  },
+  {
+   "name": "Minor Courage",
+   "guid": 259634,
+   "type": 2,
+   "abilityIcon": "ability_mage_065",
+   "totalUptime": 34822,
+   "totalUses": 2
+  },
+  {
+   "name": "Calculated Defense",
+   "guid": 268274,
+   "type": 2,
+   "abilityIcon": "ability_mage_044",
+   "totalUptime": 97453,
+   "totalUses": 7
+  },
+  {
+   "name": "Abyssal Emergence",
+   "guid": 263369,
+   "type": 2,
+   "abilityIcon": "passive_arcanist_09",
+   "totalUptime": 30007,
+   "totalUses": 2
+  },
+  {
+   "name": "Boon: The Thief",
+   "guid": 13975,
+   "type": 2,
+   "abilityIcon": "ability_mundusstones_003",
+   "totalUptime": 119554,
+   "totalUses": 1
+  },
+  {
+   "name": "Minor Fortitude",
+   "guid": 258585,
+   "type": 2,
+   "abilityIcon": "ability_mage_065",
+   "totalUptime": 96609,
+   "totalUses": 51
+  },
+  {
+   "name": "Major Protection",
+   "guid": 263307,
+   "type": 2,
+   "abilityIcon": "ability_mage_065",
+   "totalUptime": 33038,
+   "totalUses": 1
+  },
+  {
+   "name": "Blade Cloak",
+   "guid": 247975,
+   "type": 2,
+   "abilityIcon": "ability_mage_065",
+   "totalUptime": 21944,
+   "totalUses": 24
+  },
+  {
+   "name": "Minor Brutality",
+   "guid": 259761,
+   "type": 2,
+   "abilityIcon": "ability_mage_065",
+   "totalUptime": 97419,
+   "totalUses": 7
+  },
+  {
+   "name": "Major Heroism",
+   "guid": 268257,
+   "type": 2,
+   "abilityIcon": "ability_mage_065",
+   "totalUptime": 51554,
+   "totalUses": 18
+  }
+ ],
+ "totalTime": 119555,
+ "startTime": 1320533,
+ "endTime": 1440088
+}

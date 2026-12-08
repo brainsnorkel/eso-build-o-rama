@@ -82,7 +82,7 @@ gh run view <run_id> --log
 5. **Identify Gear Sets**: Parse equipped items to find 5-piece/2-piece sets
 6. **Query Mundus Stones**: Use per-player buff queries with sourceID filtering
 7. **Build Consolidation**: Group identical builds across reports, count occurrences
-8. **Apply Thresholds**: Filter builds by role-based minimums (5+ DPS, 3+ tank/healer)
+8. **Apply Thresholds**: Filter builds by role-based minimums (5+ DPS, 2+ tank/healer)
 9. **Persist Data**: Save to `builds.json` with incremental updates
 10. **Generate HTML**: Render Jinja2 templates with responsive design
 11. **Deploy**: GitHub Actions pushes to GitHub Pages
@@ -130,7 +130,7 @@ gh run view <run_id> --log
 
 **Output Generation**:
 - `page_generator.py` - Renders Jinja2 templates, generates sitemap/robots.txt
-- `social_preview_generator.py` - Creates Open Graph images for social sharing
+- `social_cards.py` - Draws each page's Open Graph / Twitter card (1200x630 PNG) from the page's own data
 - `csv_exporter.py` - Exports build data to CSV format
 
 **Data Models** (`models.py`):
@@ -146,9 +146,9 @@ gh run view <run_id> --log
 **Main Branch** (`main`):
 - Production code only
 - Outputs to `output/` directory
-- Triggers GitHub Actions on push
+- Deploys from the hourly cron (:04 UTC) or a manual workflow dispatch; a push or merge alone deploys nothing
 - Deploys to esobuild.com via GitHub Pages
-- Only `builds.json` is git-tracked in output directory
+- `output/` tracks the frozen archives (u48-u50), the four root files and `static/icons`; the current update (u51) is built by CI and is not tracked
 
 **Development Branch** (`develop`):
 - Active development branch
@@ -170,7 +170,7 @@ gh run view <run_id> --log
 - Home page loads with trial content
 - Trial pages have bosses and builds
 - Build pages have player info
-- Mundus stones are not "Unknown"
+- Build pages have a Mundus field (an "Unknown" mundus is a warning, not a failure: some model players have none recorded; Unknown on more than 80% of one trial's build pages (at least 5) fails the check, since that looks like broken mundus detection)
 - No missing ability icons
 
 ### Workflow Protection
@@ -178,7 +178,7 @@ gh run view <run_id> --log
 The application includes multiple safety checks:
 - Main entry point (`main.py`) detects current branch
 - Exits with error if develop branch detected in GitHub Actions environment
-- Workflow YAML only triggers on main branch pushes
+- The workflow has no push trigger: it runs only from the hourly cron and manual dispatch, on main
 - Branch-specific output directories prevent accidental overwrites
 
 ## API Integration Details
@@ -243,32 +243,31 @@ export ESOLOGS_SECRET="your_client_secret"
 - Build pages load `static/icons/` from their own update directory (refreshed every run). Pages committed before 2026-10-06 load the root copy `output/static/icons/`, which only changes when synced by hand
 
 **.github/workflows/generate-builds.yml**:
-- Staggered schedule: one trial per hour
-- Each trial updates every 14 hours (14 trials × 1 hour)
-- Reference time: 20:00 UTC = Aetherian Archive (index 0)
+- Staggered schedule: one trial per hour, trial index = UTC hour % 14
+- Aetherian Archive to Rockgrove (indices 0-9) update twice a day; Dreadsail Reef, Sanity's Edge, Lucent Citadel and Ossein Cage (10-13) once a day
 - Includes backup/restore logic for builds.json
 
 ## Deployment System
 
 ### GitHub Actions Staggered Schedule
 
-The workflow runs every hour on the hour, cycling through 14 trials:
+The workflow runs every hour at :04 UTC (runs often start 10-50 minutes later). The trial index is the UTC hour % 14, so indices 0-9 run twice a day and 10-13 once:
 
 ```
-Index 0  (20:00 UTC) → Aetherian Archive
-Index 1  (21:00 UTC) → Hel Ra Citadel
-Index 2  (22:00 UTC) → Sanctum Ophidia
-Index 3  (23:00 UTC) → Maw of Lorkhaj
-Index 4  (00:00 UTC) → Halls of Fabrication
-Index 5  (01:00 UTC) → Asylum Sanctorium
-Index 6  (02:00 UTC) → Cloudrest
-Index 7  (03:00 UTC) → Sunspire
-Index 8  (04:00 UTC) → Kyne's Aegis
-Index 9  (05:00 UTC) → Rockgrove
-Index 10 (06:00 UTC) → Dreadsail Reef
-Index 11 (07:00 UTC) → Sanity's Edge
-Index 12 (08:00 UTC) → Lucent Citadel
-Index 13 (09:00 UTC) → Ossein Cage
+Index 0  (00:04 and 14:04 UTC) → Aetherian Archive
+Index 1  (01:04 and 15:04 UTC) → Hel Ra Citadel
+Index 2  (02:04 and 16:04 UTC) → Sanctum Ophidia
+Index 3  (03:04 and 17:04 UTC) → Maw of Lorkhaj
+Index 4  (04:04 and 18:04 UTC) → Halls of Fabrication
+Index 5  (05:04 and 19:04 UTC) → Asylum Sanctorium
+Index 6  (06:04 and 20:04 UTC) → Cloudrest
+Index 7  (07:04 and 21:04 UTC) → Sunspire
+Index 8  (08:04 and 22:04 UTC) → Kyne's Aegis
+Index 9  (09:04 and 23:04 UTC) → Rockgrove
+Index 10 (10:04 UTC only) → Dreadsail Reef
+Index 11 (11:04 UTC only) → Sanity's Edge
+Index 12 (12:04 UTC only) → Lucent Citadel
+Index 13 (13:04 UTC only) → Ossein Cage
 ```
 
 ### Workflow Steps
@@ -278,11 +277,11 @@ Index 13 (09:00 UTC) → Ossein Cage
 3. Create timestamped backup (keeps last 5)
 4. Run scan for determined trial
 5. Validate builds.json structure and content
-6. Copy static assets (icons only, not social previews)
+6. Copy static icons into the update's output
 7. Upload artifact to GitHub Pages
 8. Deploy to production
 
-**Important**: Social preview images in `output/static/` are pre-optimized (167KB) and committed to repo. The workflow does NOT overwrite these with freshly generated (240KB) images from `static/`.
+**Important**: Step 4 also draws every page's social card into the update's `cards/` (about 650 cards, ~25 s, ~50 MB). Cards are not committed for the current update; frozen archives commit theirs with the pages.
 
 ## Key Data Models
 
@@ -322,7 +321,7 @@ Build appearing multiple times across reports.
 **Key Methods**:
 - `get_display_name()` - Human-readable name with sorted subclasses
 - `get_sorted_sets()` - Alphabetically sorted set list
-- `meets_threshold()` - Role-based occurrence check (5+ DPS, 3+ tank/healer)
+- `meets_threshold()` - Role-based occurrence check (5+ DPS, 2+ tank/healer)
 
 ## Trial Reference
 
@@ -347,7 +346,7 @@ Build appearing multiple times across reports.
 
 ### No Publishable Builds Found
 
-Expected behavior for older trials with diverse meta. Top players may use varied builds that don't meet the 5+/3+ occurrence threshold. These trials won't appear on the index page until enough common patterns emerge.
+Expected behavior for older trials with diverse meta. Top players may use varied builds that don't meet the 5+/2+ occurrence threshold. These trials won't appear on the index page until enough common patterns emerge.
 
 ### Rate Limit Errors
 
@@ -371,6 +370,7 @@ CDN caching on esobuild.com has 10-minute TTL (max-age=600). To see changes imme
 - Hard refresh browser (Cmd/Ctrl + Shift + R)
 - Wait 10 minutes for CDN cache expiration
 - Check deployment completed successfully in GitHub Actions
+- Archived update pages (`output/uNN/`) never pick up template changes; see "Archived Updates Are Frozen"
 
 ### Mundus Showing Unknown
 
@@ -396,7 +396,7 @@ table(dataType: Buffs, sourceID: $playerID)
 ### Branch Safety Checks
 
 Multiple layers prevent accidental production deployment from develop:
-1. Workflow YAML triggers only on main branch
+1. The workflow runs only from the cron and manual dispatch on main (no push trigger), and only main may deploy to the github-pages environment
 2. `main.py` checks git branch and exits in CI if develop detected
 3. Output directory differs by branch (output/ vs output-dev/)
 4. Pre-merge checks enforce validation before merging
@@ -410,14 +410,18 @@ All pages include JSON-LD structured data:
 - **Trial pages**: BreadcrumbList for navigation hierarchy
 - **Build pages**: HowTo schema with gear/ability steps + BreadcrumbList
 
-### Social Media Preview Images
+### Social Cards (Open Graph / Twitter images)
 
-Generated via Pillow with trial-specific backgrounds:
-- Home page: Generic ESO logo
-- Trial pages: Trial-specific boss art
-- Build pages: Trial-specific backgrounds
-- Production images: Pre-optimized to 167KB (committed to repo)
-- Development images: Generated fresh in `static/` (not deployed)
+Every page has its own card, drawn by `social_cards.py` while the pages are generated (design: `docs/visual_design.md`, "Social cards"):
+- **Build pages**: skill lines, role and class, class masteries when seen, trial › boss (Top Builds pages: the trials), sets and mythic, the model player's metric (DPS/HPS/CPM), handle and popularity
+- **Trial pages**: build and boss counts, the encounters, and the most common DPS build with the bosses it leads on
+- **Home, Top Builds, Build Finder, About, Updates**: title, counts, one line about the page; the root router uses the site card, which is also the fallback when a card cannot be drawn
+- Top Builds pages and cards count each player and report once (`CommonBuild.unique_players`, distinct `report_count`); the builds are still ranked by `count`, their entries summed over every boss
+- Frequency cells on trial pages and Top Builds (`frequency` filter, `m.frequency`) lead with entries, the tables' sort key, when a player has several ("48 entries", "32 players", "12 reports"). The Build Finder is grouped by trial (newest first), boss (Trash Builds last) and role, with metric descending within each group, and builds its own cell from the same numbers ("48 entries" over "32 players / 12 reports"). Every count of players (tables, cards, meta lines, the mythic "worn by N of M", Top Builds totals) uses `models.countable_players`: a stored list shorter than `count` is not counted, and a `count` of 0 means the list's length
+- Light theme, the site's colour tokens, bundled Inter fonts (`src/eso_build_o_rama/fonts/`, SIL OFL); art from `static/social-backgrounds/` (trial pictures with the crest watermark are cut from its clear right part; the folder is not copied into the output), and for About `static/banners/about_banner.png`
+- Written to `output/uNN/cards/<page>-<hash>.png` (pruning after a full run deletes only such files that no page on disk links to); the hash covers the card's content and `CARD_STYLE`, so a changed card gets a new URL (Discord and others cache by URL and ignore query strings). Bump `CARD_STYLE` when the design changes. `prune_social_cards()` deletes superseded cards after a full run
+- URLs are absolute (`https://esobuild.com/uNN/cards/...`); `og:image:alt` and the build pages' descriptions are generated with the card, and use the role's own metric
+- `PageGenerator(write_cards=False)` gives pages their card URLs without drawing (the test renders of whole archives use it)
 
 ### Sitemap and Robots.txt
 
@@ -425,22 +429,57 @@ Automatically generated on every build:
 - `sitemap.xml` - All pages with last modified dates, priorities
 - `robots.txt` - Allows all crawlers, points to sitemap, excludes cache/
 
-## Interactive Features
+## UI and Templates
+
+Design system, tokens and components: `docs/visual_design.md`. Accessibility rules: `docs/accessibility.md`. Contrast ratios (with the script that computes them): `docs/color_contrast_verification.md`.
+
+### Template Layout
+
+- `templates/base.html` holds the design tokens and all shared CSS in one inline `<style>`. Page-only rules go in each template's `{% block page_styles %}`.
+- `templates/_macros.html` holds the shared markup: `role_icon`, `breadcrumb`, `build_name`, `padded_line`, `set_list`, `mythic`, `player_cell`, `frequency` and `ext_link`. Import it with `{% import "_macros.html" as m %}`.
+- `router.html` and `updates_directory.html` are standalone and carry their own copy of the tokens.
+
+### Display Helpers
+
+Templates use these helpers instead of formatting raw data themselves:
+- **Filters** (`page_generator.py`):
+  - `mythic_set(player)`: the mythic name, or None.
+  - `mythic_share(build)`: `{name, worn_by, total}`. `worn_by`/`total` are None for aggregated builds, an empty player list, or one shorter than `count`; templates must not compute their own count.
+  - `frequency(build)`: `{entries, players, reports}` for a table's Frequency cell.
+  - `slot_label`: `ring1` → `Ring 1`.
+  - `boss_anchor`: the boss card id on the trial page.
+  - `build_href`: the build page filename.
+- **Models** (`models.py`):
+  - `PlayerBuild.display_handle()`: `''` for anonymous `nil` players.
+  - `CommonBuild.get_display_parts()`: (name, is_base, is_padded) tuples.
+  - `CommonBuild.get_padded_subclasses()`
+  - `CommonBuild.get_class_summary()`: base class, state, borrowed and assumed lines, masteries, and `missing`, the count of undetected lines.
+  - `subclass_display_name()` and `normalize_class_name()`
+- Mythic detection needs the imported game data (`GameData.load()`). Without it, no mythic is shown.
+- None of these change `subclasses`, `build_slug` or page filenames.
+
+### Archived Updates Are Frozen
+
+`output/u48` to `u50` (and any other archived update) are committed HTML from the day each update was frozen. Template changes affect only the update the cron regenerates (`current_update`) and offline renders; archived pages keep their old design until someone re-freezes them on purpose (`--regenerate-only`, see `docs/UPDATE_FLIP.md`). Never edit `output/` by hand.
 
 ### ESO-Hub Tooltips
 
-Gear set names and mundus stones have hover tooltips powered by ESO-Hub:
+`base.html` loads ESO-Hub's `tooltips.js`. The script attaches a hover tooltip to any `<a>` whose href matches an ESO-Hub set URL (`https://eso-hub.com/en/sets/<slug>`); it needs no class or data attribute. Set links come from the `set_link`/`mythic` macros and `eso_hub_set_url`:
 ```html
-<a href="https://eso-hub.com/en/sets/ansuuls-torment" class="eso-hub-link" data-eso-hub-tooltip="ansuuls-torment">Ansuul's Torment</a>
+<a href="https://eso-hub.com/en/sets/ansuuls-torment" target="_blank" rel="noopener noreferrer">Ansuul's Torment<span class="sr-only"> (opens in new tab)</span></a>
 ```
-
-External JavaScript from ESO-Hub renders the tooltips with set bonuses, stats, and acquisition info.
+Mundus links (`/en/mundus-stones/<slug>`) match none of the script's patterns, so they are plain links with no tooltip. The tooltip only appears on mouse hover.
 
 ### Responsive Design
 
-- **Desktop** (≥1024px): Full tables with all columns
-- **Tablet** (769-1023px): Tables with reduced padding
-- **Mobile** (≤768px): Card-based layout, each row becomes vertical card
+Desktop styles are the default. The `min-width: 1024px` queries are for artwork and the build facts grid.
+- **≥1024px**: `.art-right` heroes (trial, About) show the art as a right-hand panel, and all their children are held to the text column. Narrower screens show the art as a band above the content. Build facts sit in 4 columns.
+- **769–1023px**: `th`/`td` padding drops to 8px 10px; build facts sit in 2 columns.
+- **≥769px**: trial tables use `table-layout: fixed` with colgroup widths so columns line up across sections.
+- **≤768px**:
+  - Tables become one card per row. The `td::before` label comes from `data-label`, so every `td` needs one.
+  - Ability tiles use 3 columns (2 at ≤360px).
+  - Action links and buttons are 44px tall; content links are 24px or more.
 
 ## Performance Metrics
 

@@ -54,6 +54,10 @@ data/
 !data/trials.json
 !data/trial_bosses.json
 !output/builds.json
+!tests/fixtures/**/*.json
+
+# Agent orchestration state (never commit)
+.omc/
 
 # Testing
 .pytest_cache/

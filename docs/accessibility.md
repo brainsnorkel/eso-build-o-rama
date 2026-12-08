@@ -1,152 +1,143 @@
-# Accessibility Statement
+# Accessibility
 
-## Overview
+ESO Build-O-Rama aims for **WCAG 2.1 Level AA**. This page describes what the
+current templates (after the 2026 UI refresh) do. Shared markup lives in
+`templates/_macros.html`, and its styles are in `templates/base.html`.
 
-ESO Build-O-Rama is committed to providing an accessible experience for all users, including those who use assistive technologies such as screen readers. This document outlines our accessibility features and compliance status.
+## Keyboard and focus
 
-## WCAG 2.1 Compliance
+- **Skip link**: "Skip to main content" is the first focusable element.
+  - It sits above the page (`transform: translateY(-100%)`) and moves into view on
+    focus, so no text size leaves part of it showing.
+  - It is white text on `--accent` (6.22:1).
+- **Focus ring**: `:focus-visible` draws a 3px solid `--accent` (`#0d6f45`) outline
+  with a 2px offset. Mouse focus draws no ring. On phones `.table-wrap` keeps 5px
+  of room inside its overflow clip, so rings on links at a row's edge stay whole.
+- **Tab order**: follows the visual order.
+- **Duplicate links**: on trial and Top Builds tables, the build name repeats the
+  row's "Build" link. It is taken out of the tab order and hidden from assistive
+  technology (`tabindex="-1" aria-hidden="true"`), and an sr-only copy keeps the
+  name readable in the cell.
 
-We strive to meet **WCAG 2.1 Level AA** standards. The following improvements have been implemented to ensure accessibility:
+## Landmarks and headings
 
-### Keyboard Navigation
+- **Landmarks**:
+  - `header role="banner"`, `main role="main" id="main-content"` and
+    `footer role="contentinfo"`.
+  - Navigation regions are labelled "Site", "Breadcrumb", and "Encounters" (trial
+    pages).
+- **Site name**: `p.site-title`, not a heading, so each page has exactly one h1
+  (checked by `tests/test_page_render.py`).
 
-- **Skip Navigation Link**: A "Skip to main content" link appears when users navigate with the keyboard (Tab key), allowing them to bypass repetitive header content
-- **Focus Indicators**: All interactive elements have visible focus indicators with a 3px solid outline (#38ef7d) and 2px offset
-- **Logical Tab Order**: All content follows a logical tab order that matches the visual layout
-- **No Keyboard Traps**: Users can navigate through all content using only the keyboard
+| Page | Heading structure |
+|---|---|
+| Home | h1 title, sr-only h2 "Trials", one h3 per tile |
+| Trial / Top Builds | h1 trial name, h2 per boss and per trash section |
+| Build page | h1 build name; h2 Abilities, Gear, Champion points, Other players (N); h3 Front bar and Back bar |
+| Build Finder | h1 only |
+| About | h1, h2 per section |
 
-### Screen Reader Support
+## Screen reader text
 
-#### ARIA Landmarks
-- `role="banner"` on the header
-- `role="main"` on the main content area with `id="main-content"`
-- `role="contentinfo"` on the footer
-- `aria-label="Breadcrumb"` on breadcrumb navigation
+- **Role icons**: monochrome inline SVGs from the sprite in `base.html`.
+  - Each `<svg>` has `aria-hidden="true" focusable="false"` and is followed by
+    sr-only "DPS", "Healer" or "Tank".
+  - An unknown role shows "–" (hidden) with sr-only "Unknown".
+  - Emoji are no longer used.
+- **External links** all open in a new tab with `rel="noopener noreferrer"` and say
+  so.
+  - Links without an `aria-label` contain sr-only " (opens in new tab)".
+  - Links with an `aria-label` end it with "(opens in new tab)".
+  - Action links also show a visible `↗`, which is `aria-hidden`.
+  - `test_text_guards_on_every_page` fails if any new-tab link lacks the note.
+- **Assumed skill lines**: a line filled in from the player's class (not proved by
+  a slotted ability) is dotted and muted.
+  - It carries a `title` and sr-only "(assumed)".
+  - Pages that show such lines add a one-line legend.
+  - The build page names the lines in a note, e.g. "Living Death was not slotted on
+    the bars; it is assumed from the player's class and shown dotted."
+- **Mythic share**: in tables, "worn by N of M players" is sr-only text plus a
+  `title`. On the build page it is visible text. The mythic itself has a visible
+  "Mythic" tag, so colour is not the only cue.
+- **Home tiles**: each tile is one link, named by its h3 (`aria-labelledby`) and
+  described by its timestamp and body (`aria-describedby`).
+- **Build Finder**: the selects have `<label>`s, and the result count is
+  `aria-live="polite"`. Without JavaScript the filters stay hidden and a
+  `<noscript>` note says the full list is shown.
 
-#### Descriptive Labels
-- All links have descriptive text or `aria-label` attributes
-- Form elements (if added) use proper `<label>` associations
-- Images have meaningful `alt` text
-- Decorative images and icons use `aria-hidden="true"`
+## Tables
 
-#### Table Accessibility
-- All tables include `<caption>` elements (visually hidden with `.sr-only`)
-- Table headers use `scope="col"` attributes
-- Role indicators use screen reader text (e.g., "DPS", "Healer", "Tank") alongside visual emojis
-- Mobile responsive tables maintain accessibility through `data-label` attributes
+- Every table has an sr-only `<caption>` and `th scope="col"`.
+- Every `td` has a `data-label`, which `td::before` shows as the cell label on
+  mobile. This is CSS generated content, and screen readers generally announce it
+  with the value.
+- Row "Build" links have an `aria-label` such as "View build page: <name>, <set> +
+  <set>", so within a section one link name never leads to two different build
+  pages. Build Finder links keep their "View Build: …" labels.
 
-#### Breadcrumb Navigation
-- Semantic `<nav>` with `aria-label="Breadcrumb"`
-- Ordered list structure for breadcrumb items
-- `aria-current="page"` on the current page indicator
-- Visual separators marked as `aria-hidden="true"`
+## Visual
 
-### Visual Design
+- **Contrast**: every text pair is at least 4.5:1, and every control boundary and
+  focus ring is at least 3:1. The full table is in `color_contrast_verification.md`.
+- **Colour is never the only cue**: links in running text are underlined, the
+  mythic has a text tag, assumed lines have a dotted underline and sr-only text,
+  and roles have sr-only text.
+- **Touch targets** (≤768px):
+  - **Action controls**: at least 44px tall. This covers `.btn` (CSV, View on ESO
+    Logs, finder controls), header nav, breadcrumb and encounter links, and the
+    links in the "Links" and "ESO Logs" cells, which also get a visible
+    `--control-border` outline.
+  - **Content links** (set, mythic, mundus, build and trial names in cells and
+    facts): 4px vertical padding, for targets of 24px or more (WCAG 2.5.8).
+- **Text resize**: layouts were checked at 200% text. Ability names wrap between
+  words, and the skip link stays hidden until focused.
+- **Reduced motion**: the only motion is a 0.12s colour and border transition.
+  `prefers-reduced-motion: reduce` turns off all transitions and animations, and
+  there are no keyframe animations.
 
-#### Color Contrast
-- Text colors meet WCAG AA standards (4.5:1 for normal text, 3:1 for large text)
-- Focus indicators meet 3:1 contrast ratio against adjacent colors
-- Color is not used as the only means of conveying information
+## How it is checked
 
-#### Responsive Design
-- Fully responsive layout works across desktop, tablet, and mobile devices
-- Touch targets meet minimum size requirements (44x44px)
-- Text can be resized up to 200% without loss of functionality
-- No horizontal scrolling required on mobile devices
+- `tests/test_page_render.py` renders the real templates over fixture data. It
+  checks:
+  - one h1 per page;
+  - `data-label` on every `td`;
+  - the new-tab note on every new-tab link;
+  - that no "Build" link label leads to two different pages within a section;
+  - visible text with sr-only content excluded.
+- During the refresh, offline renders of u48 to u51 were spot-checked in
+  screenshots at 390, 900 and 1280px wide and at 200% text. Touch targets were
+  measured at 500px: 26px for content links and 44px for action links.
+- A manual screen reader pass (NVDA, VoiceOver) has not been repeated since the
+  refresh.
 
-### Content Structure
+## Known limitations
 
-#### Semantic HTML
-- Proper heading hierarchy (h1 → h2 → h3, etc.)
-- Semantic elements used throughout (`<header>`, `<main>`, `<footer>`, `<nav>`, `<table>`)
-- Lists use proper `<ul>`, `<ol>`, and `<li>` elements
+- **ESO-Hub tooltips** come from a third-party script (`eso-hub.com/js/external/tooltips.js`).
+  - It adds a tooltip on mouse hover to links whose URL matches an ESO-Hub set
+    page. It has no keyboard trigger. Everything in the tooltip is also on the
+    linked page.
+  - On mobile user agents its first tap shows the tooltip and the second tap
+    opens the page in the same tab, despite `target="_blank"`.
+  - Mundus links (`/en/mundus-stones/…`) match none of its patterns and get no
+    tooltip.
+- **Artwork** is decorative (a CSS background layer, no alt text needed). Text is
+  kept off it, so it never lowers text contrast. The header banner is the
+  exception, and its subtitle colour is chosen for the banner's darkest pixel. See
+  `color_contrast_verification.md`.
+- **Ability icons** are game images. Their alt text is "<ability> from <skill line>".
+- **External sites** (ESO Logs, ESO-Hub) are outside our control.
+- **Archived updates** (`output/u48` to `u50`) are frozen HTML from before the
+  refresh and keep the old markup.
 
-#### Link Best Practices
-- All external links include `rel="noopener noreferrer"` for security
-- Link purpose is clear from link text or `aria-label`
-- No generic "click here" or "read more" without context
+## Reporting issues
 
-### Testing
+Open an issue at [GitHub Issues](https://github.com/brainsnorkel/eso-build-o-rama/issues)
+with the `accessibility` label.
 
-This site has been tested with the following tools and assistive technologies:
+## Standards
 
-#### Automated Testing
-- **axe DevTools**: Accessibility scanner
-- **WAVE**: Web Accessibility Evaluation Tool
-- **Lighthouse**: Google's accessibility audit
-- **HTML Validator**: W3C Markup Validation Service
+[WCAG 2.1](https://www.w3.org/WAI/WCAG21/quickref/) ·
+[ARIA Authoring Practices](https://www.w3.org/WAI/ARIA/apg/) ·
+[WebAIM](https://webaim.org/)
 
-#### Screen Reader Testing
-- **NVDA** (Windows): Tested with Firefox and Chrome
-- **VoiceOver** (macOS): Tested with Safari
-- **Browser Testing**: Chrome, Firefox, Safari, Edge
-
-### Known Limitations
-
-1. **CSS-Generated Content**: Some decorative elements use CSS pseudo-elements, which are properly hidden from screen readers
-2. **Third-Party Content**: Links to external services (ESO Logs, UESP) may not be fully accessible - we provide clear labeling but cannot control external site accessibility
-3. **Icon Images**: Ability icons are images pulled from game data - we provide meaningful alt text including skill line information
-
-### Accessibility Features
-
-#### Screen Reader Only Content
-- `.sr-only` utility class hides content visually while keeping it accessible to screen readers
-- Used for table captions, role indicators, and other descriptive text
-
-#### Skip Links
-- Skip navigation link appears at the top of the page on keyboard focus
-- Styled with high contrast (#38ef7d background, #000 text)
-- Allows users to jump directly to main content
-
-#### Focus Management
-- Enhanced focus indicators with 3px solid outline
-- Uses `:focus-visible` to show indicators only for keyboard navigation
-- High contrast colors ensure visibility against all backgrounds
-
-### Feedback and Contact
-
-We are committed to continuous improvement of our accessibility features. If you encounter any accessibility barriers or have suggestions for improvement:
-
-- **Report Issues**: [GitHub Issues](https://github.com/brainsnorkel/eso-build-o-rama/issues)
-- **Label**: Use the `accessibility` or `a11y` label when reporting accessibility issues
-- **Email**: For private accessibility concerns, contact [@brainsnorkel](https://github.com/brainsnorkel)
-
-### Standards and Guidelines
-
-Our accessibility implementation follows these standards:
-
-- [WCAG 2.1 Level AA](https://www.w3.org/WAI/WCAG21/quickref/)
-- [ARIA Authoring Practices Guide (APG)](https://www.w3.org/WAI/ARIA/apg/)
-- [HTML5 Specification](https://html.spec.whatwg.org/)
-- [WebAIM Guidelines](https://webaim.org/)
-
-### Updates and Maintenance
-
-This accessibility statement was last updated: **October 7, 2025**
-
-We regularly review and update our accessibility features as part of our ongoing development process. Major updates are documented in the [CHANGELOG.md](../CHANGELOG.md).
-
-### Third-Party Content
-
-This site uses data from:
-- **ESO Logs**: Combat log data (external links provided)
-- **Game Icons**: Ability and set icons from ESO game data
-- **External References**: UESP, LibSets documentation
-
-We cannot guarantee the accessibility of external websites, but we strive to provide clear context for all external links.
-
-### Technical Implementation
-
-For developers interested in our accessibility implementation:
-
-- **Templates**: Jinja2 templates with ARIA attributes
-- **CSS**: Custom focus styles and screen reader utilities
-- **Semantic HTML**: Proper landmark roles and heading hierarchy
-- **Testing**: Automated and manual testing as part of CI/CD
-
-See our [GitHub repository](https://github.com/brainsnorkel/eso-build-o-rama) for complete source code and implementation details.
-
----
-
-**Accessibility is an ongoing journey.** We welcome your feedback and are committed to making this site accessible to all users.
-
+Last updated: 2026-12-08 (UI refresh).

@@ -19,16 +19,13 @@ ESOLOGS_SECRET=your_client_secret
 
 ## Social Media Preview Testing
 
-### Generate Preview Images
+### Preview Images
+Each page gets its own card, drawn while the pages are generated
+(`src/eso_build_o_rama/social_cards.py`) and written to `cards/` in the update's
+output directory. Render an update offline and open `output-dev/uNN/cards/`, or
+run the tests:
 ```bash
-# Generate production previews
-python generate_social_previews.py
-
-# Generate development previews  
-python generate_social_previews.py --dev
-
-# Test preview generation
-python test_social_previews.py
+python3.14 -m pytest tests/test_social_cards.py
 ```
 
 ### Test Social Media Links

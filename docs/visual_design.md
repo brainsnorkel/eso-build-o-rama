@@ -1,185 +1,312 @@
-# Visual Design - MMORPG-Inspired Styling
+# Visual design
 
-## Overview
+This describes the design in `templates/` after the 2026 UI refresh. It replaces the
+earlier "MMORPG" design (gradient page background, glass cards with `backdrop-filter`,
+header shimmer, hover lift, pulsing DPS, emoji role markers). All of that was removed
+on purpose; do not bring it back.
 
-The ESO Build-O-Rama website now features a professional MMORPG-inspired visual design that creates an immersive gaming atmosphere while maintaining excellent readability and usability.
+Where the styles live:
 
-## 🎨 Design Philosophy
+- `templates/base.html`: one inline `<style>` with the tokens and every shared
+  component.
+- `{% block page_styles %}` in each page template: rules for that page only.
+- `templates/_macros.html`: shared markup (role icon, breadcrumb, build name, set
+  list, mythic, player cell, external link). Its styles are in `base.html`.
+- `templates/router.html` and `templates/updates_directory.html` are standalone
+  pages that do not extend `base.html`. Each has its own copy of the tokens, so a
+  change to `:root` in `base.html` has to be made there too.
 
-**Non-Copyright-Infringing Approach:**
-- All visual elements are created using standard CSS techniques
-- No copyrighted images, icons, or assets from ESO or other games
-- Uses Unicode emojis and CSS-generated graphics only
-- Inspired by MMORPG aesthetics without copying specific designs
+## Principles
 
-## 🌟 Visual Features
+- Light, flat and calm: a pale grey page, white cards with a hairline border. No
+  decorative gradients, shadows, blur, glow or keyframe animation. (Gradients
+  appear only as masks that fade artwork into a card.)
+- The green brand stays, darkened for a light background: `--accent`/`--link`
+  `#0d6f45`, plus a 3px teal `--brand-bar` rule at the top of the header.
+- Colour is never the only cue. The mythic has a "Mythic" text tag, assumed skill
+  lines are dotted and carry screen-reader text, and role icons carry
+  screen-reader text.
+- Game art is shown clearly, but text never sits on it. The art is its own layer
+  that fades into the card: a band across the top of a home tile, or a panel on the
+  right of a hero. The one exception is the header banner, kept faint at 25%.
 
-### Dark Theme & Atmosphere
-- **Background**: Deep gradient from purple (#1a1a2e) to blue (#0f3460)
-- **Ambient Effects**: Subtle radial gradients creating depth
-- **Glass Morphism**: Cards with backdrop blur and transparency
-- **Professional Gaming Aesthetic**: Dark theme reminiscent of popular MMORPGs
+## Tokens (`:root` in base.html)
 
-### Interactive Animations
-- **Header Shimmer**: Animated light sweep across the header
-- **Card Hover Effects**: Lift and glow on hover
-- **Gradient Flows**: Animated borders on cards
-- **Pulsing DPS**: Glowing effect on damage numbers
-- **Progress Bars**: Flowing gradient animations
+| Token | Value | Use |
+|---|---|---|
+| `--bg` | `#f4f5f7` | Page and header background |
+| `--surface` | `#ffffff` | Cards, tiles; the face of hovered header nav links |
+| `--surface-raised` | `#eef0f3` | Table headers, ability tiles, mobile row cards |
+| `--border` | `#dfe3e8` | Hairlines (cards, rows, sections) |
+| `--border-strong` | `#c8ced6` | Table header rule, tile divider |
+| `--control-border` | `#7b8390` | Buttons, selects, mobile action links |
+| `--row-hover` | `rgba(17,20,24,.035)` | Hovered table rows |
+| `--text-heading` | `#111418` | h1, h2, fact values, build names in tables |
+| `--text` | `#1f242c` | Body text, table cells, h3, nav links |
+| `--text-muted` | `#59616c` | Labels, table headers, meta lines, role icons, assumed lines |
+| `--text-on-art` | `#3d444e` | The header subtitle, which sits on the banner art |
+| `--accent` | `#0d6f45` | Focus ring, skip link (white text), control hover border |
+| `--brand-bar` | `#11998e` (develop: `#f39c12`) | Header top rule; DEV badge on develop |
+| `--link` / `--link-hover` | `#0d6f45` / `#0a5a37` | Links |
+| `--link-underline` | `rgba(13,111,69,.35)` | Resting link underline |
+| `--mythic` / `--mythic-border` | `#a3480a` / `rgba(163,72,10,.45)` | Mythic set name and tag |
+| `--art-band` | 6rem | Height of an artwork band (`.art-top`) |
+| `--radius` / `--radius-sm` | 8px / 4px | Cards / tags and icons |
+| `--sp-1` … `--sp-7` | 4, 8, 12, 16, 24, 32, 48px | Spacing |
 
-### MMORPG-Style Components
+The develop build overrides only `--brand-bar` and shows a DEV badge after the site
+title. Contrast ratios for every pair are in `color_contrast_verification.md`.
 
-#### Ability Bars
-- **Visual Design**: Glass-effect containers with hover animations
-- **Interactive Elements**: Hover effects with glow and scaling
-- **Tooltips**: Skill line information on hover
-- **Status Indicators**: Visual markers for active abilities
+## Type scale
 
-#### Data Display
-- **Progress Bars**: Show build popularity and performance metrics
-- **Status Indicators**: Green dots for active builds
-- **DPS Highlighting**: Pulsing glow effects on damage numbers
-- **Info Boxes**: Glass-morphism containers with hover effects
+| Element | Size / weight | Notes |
+|---|---|---|
+| Site title (`p.site-title`) | 1.25rem / 700 | A paragraph, not a heading |
+| h1 | 1.75rem / 700 | 1.5rem at ≤768px. Build page: 1.5rem, and 1.375rem on mobile |
+| h2 | 1.25rem / 600 | |
+| h3 | 1rem / 600, `--text` | Build page bar headings: 0.875rem, muted |
+| Body | 1rem, line-height 1.5 | |
+| Tables | 0.9375rem | `.num`: tabular figures, no wrap |
+| Labels, `th`, meta lines | 0.8125rem / 600, muted | Sentence case, no letter-spacing |
+| Mythic tag | 0.75rem / 600 | |
 
-#### Navigation
-- **Back Links**: Styled buttons with hover animations
-- **Custom Scrollbars**: Gradient-styled scrollbars
-- **Responsive Design**: Mobile-optimized layouts
+## Components
 
-## 🎯 Technical Implementation
+- **Header**: `--bg` with a 3px `--brand-bar` top border and a hairline bottom
+  border. The banner (`static/trial-backgrounds/site_banner_characterload1200x250.png`)
+  is a `::after` layer at opacity 0.25, at most 1200px wide, masked so it fades out
+  at both ends. Hovered and focused nav links get a `--surface` face. Below the site title, `p.subtitle` reads e.g.
+  "Top ESO trial builds from ESO Logs · Update 51 · updated daily". Navigation is
+  `.site-nav`: Other updates, Build Finder, About.
+- **Breadcrumb** (`m.breadcrumb`): muted, with `/` separators. The current page is
+  in `--text`.
+- **Card** (`.card`): `--surface`, 1px `--border`, 8px radius and 24px padding
+  (16px on mobile). `.card-head` puts the title on the left and actions on the
+  right, and wraps on narrow screens.
+- **Artwork** (`.has-art`): the element sets `--art: url(...)` and the art is drawn
+  in a `::before` layer behind the content. Text is kept off it.
+  - `.art-top`: a `--art-band` band across the top, faded out downwards by a mask;
+    the content starts below it. Used for the home tiles.
+  - `.art-right`: from 1024px, a panel on the right (`min(55%, 40rem)`) faded in
+    from the left, with the text column held to the remaining width. Below 1024px
+    it falls back to the `.art-top` band. Used for the trial and About heroes.
+  - Every child of an `.art-right` card is held to the text column, including the
+    trial hero's `.card-head` and its Download CSV button, so no text or control
+    sits on art. The rule is `.has-art.art-right > *` (two classes), so a page's own
+    `max-width` on a child, such as `.about-hero p`, cannot widen it over the art.
+  - Print hides the art and drops the space and column limit kept for it.
+  - The art files are opaque PNGs (`static/trial-backgrounds/`, 600×375, and
+    `static/banners/about_banner.png`, 1280×720). Most carry a faint shield
+    watermark from the source art.
+- **Buttons** (`.btn`): transparent, 1px `--control-border`, 6px radius, padding
+  6px 12px, 0.875rem/600; the border turns `--accent` on hover. Used for Download
+  CSV, "View on ESO Logs", and the finder selects (weight 400) and Reset.
+- **Links**: `--link` with an always-on 1px `--link-underline` underline, offset
+  2px; `--link-hover` on hover. Inside table cells, set lists, fact values and
+  build names the underline shows only on hover or focus.
+- **External links** open in a new tab. Action links (`m.ext_link`) show a visible
+  `↗`; content links (sets, mythic, mundus) do not. All of them carry the
+  screen-reader note (see `accessibility.md`).
+- **Tables**: wrapped in `.table-wrap` (`overflow-x: auto`). On phones it gets 5px
+  of inline padding, cancelled by a matching negative margin, so the focus ring of
+  a link on the edge of a row card is not clipped by the overflow.
+  - `th`: `--surface-raised`, muted, 0.8125rem/600, padding 10px 12px, with an
+    `--border-strong` rule below.
+  - `td`: padding 10px 12px, a `--border` rule below, `vertical-align: top`.
+  - Hovered rows get `--row-hover`.
+- **Role icons** (`m.role_icon`): a monochrome SVG sprite at the top of `<body>`.
+  - The symbols are `#ri-dps` (blade), `#ri-healer` (cross) and `#ri-tank`
+    (shield), drawn in `currentColor` (`--text-muted`).
+  - Each icon is followed by sr-only text: "DPS", "Healer" or "Tank".
+  - An unknown role shows "–" with sr-only "Unknown".
+- **Build name** (`m.build_name`): skill lines joined by " / ".
+  - Base-class lines are bold.
+  - An assumed line (padded from the player's class because no slotted ability
+    proved it) is bold, muted and dotted-underlined, with a `title` and sr-only
+    "(assumed)".
+  - Pages with assumed lines show a one-line muted legend under the intro.
+- **Set list** (`m.set_list`): `ul.set-list` with one set per line and the mythic
+  last. It shows "Various" when there are no sets.
+- **Mythic** (`m.mythic`): the set name in `--mythic`, then a non-breaking space and
+  a visible `.tag-mythic` reading "Mythic" (1px `--mythic-border`, padding 0 5px,
+  4px radius).
+  - The share is "worn by N of M players". In tables it is a `title` plus sr-only
+    text; in the build page Sets fact it is visible muted text ("worn by N of M"),
+    which may wrap after "worn by" ("N of M" is joined by no-break spaces).
+  - M is the row's and the page's player count (each player once). Aggregated
+    (Top Builds) entries show no count, nor does a build whose stored player
+    list is shorter than its count (it cannot be counted).
+  - The mythic is found from the gear `set_id` (sets.json type "Mythic", falling
+    back to a name match). Without game data, no mythic is shown.
+- **Player** (`m.player_cell`): `.player-handle` (600, `--text`) above
+  `.player-char` (0.8125rem, muted). An anonymous player ('nil' or empty handle)
+  shows only the character name, in the handle style.
+- **Home tiles** (`.tile.has-art`): the whole tile is one link. The trial name
+  (h3) is in `--link`. On hover the border turns `--accent` and the name is
+  underlined. Tiles list only the two build-defining sets, never the mythic: a
+  tile is a short teaser, and the trial page, finder and build page show the
+  mythic.
+- **Footer**: a hairline top border, muted 0.8125rem text.
 
-### CSS Features Used
-- **Backdrop Filters**: Modern glass-morphism effects
-- **CSS Grid & Flexbox**: Responsive layouts
-- **CSS Animations**: Keyframe animations for smooth effects
-- **CSS Gradients**: Linear and radial gradients for depth
-- **CSS Transforms**: Hover effects and transitions
-- **CSS Custom Properties**: Maintainable color schemes
+## Page layouts
 
-### Browser Support
-- **Modern Browsers**: Full feature support
-- **Fallbacks**: Graceful degradation for older browsers
-- **Mobile Responsive**: Optimized for all screen sizes
-- **Print Styles**: Clean printing without animations
+- **Trial and Top Builds** (`trial.html`):
+  - The page opens with a breadcrumb and a hero card. The hero holds the h1, a
+    muted subtitle, the assumed-line legend, Download CSV at the right of the text
+    column, and an "Encounters" nav. The nav has two lists: bosses, then trash
+    links on their own line.
+  - Next comes one card per boss (h2), then the trash sections.
+  - All sections use one table: Role | Build | Signature sets | Frequency | Top
+    player | Links. Links holds "Build" (the local page) and "ESO Logs ↗" (the top
+    player's fight).
+  - Frequency (`m.frequency`) reads "P players" over "R reports", each counted
+    once. Tables sort on entries (one per ranked appearance), so when a player
+    has several the cell leads with them, one count per line: "48 entries",
+    "32 players", "12 reports" (each line `nowrap`; the column is 6.5rem).
+    Top Builds follows the same rule; the Build Finder puts "48 entries" over
+    "32 players / 12 reports" (each count `nowrap`, so lines break at the slash).
+- **Build page** (`build_page.html`):
+  - **Header card**: the h1 build name with the "View on ESO Logs ↗" button at the
+    right. Below it, a meta line (role · trial › boss · N players in M reports), a
+    note naming any assumed lines, and a flat facts grid. When a player has more
+    than one entry, the meta line reads "N entries from P players in M reports",
+    as the trial table's Frequency cell leads with entries, so it always agrees
+    with Other players.
+  - **Facts grid**: Model player, Class, Mundus and Sets. It keeps the
+    `.info-box`/`.label`/`.value` classes. Two equal columns from 769px (four would
+    squeeze handles until they break mid-word); four from 1024px, at 1 : 1 : 1 : 1.6.
+  - **Class fact**: the base class as the value, then detail lines:
+    - The first is "+Line" for each borrowed line, "Pure class", "One line not
+      detected" / "Two lines not detected" / "No class lines detected" (muted), or
+      "No class skills slotted" (muted). An unrecognised class lists its lines.
+    - "Assumed: <Line>, <Line>" (muted) follows "Pure class" or the borrowed lines
+      when lines were filled in from the class. A subclassed build missing a line
+      also gets the "not detected" line.
+    - "Masteries: …" comes last when the model player has class masteries.
+    - The assumed line is label first, like the masteries line, with each comma
+      right after its name, so it wraps between words like ordinary text. Only
+      when a name's last word and its comma are wider than the whole column (large
+      text in a narrow column) can the browser's emergency break put the comma at
+      the start of a line.
+  - **Cards that follow**:
+    - Abilities: h3 "Front bar" and "Back bar". Six tiles per row, up to 6rem
+      wide, with 44px icons.
+    - Gear: readable slot names; "—" for empty values; the mythic is tagged.
+    - Champion points.
+    - Other players (N): each player's best entry, limited to 45rem wide on
+      desktop. On phones each player is one line (name left; metric with its unit
+      and the 44px View link right) instead of a labelled card. The View link is
+      a fixed column at the right of every row. When a handle cannot fit whole
+      beside the metric, the metric moves to a second line next to View; a handle
+      breaks only if it is wider than the whole name column.
 
-### Performance
-- **CSS-Only Animations**: No JavaScript required
-- **Hardware Acceleration**: GPU-accelerated transforms
-- **Optimized Selectors**: Efficient CSS performance
-- **Minimal File Size**: Compressed and optimized
+## Responsive breakpoints
 
-## 🎨 Color Palette
+Desktop is the default. The `min-width: 1024px` queries are for the artwork panel and the four-column build facts.
 
-### Primary Colors
-- **Background**: `#1a1a2e` → `#16213e` → `#0f3460`
-- **Accent**: `#2d1b69` → `#11998e`
-- **Highlight**: `#38ef7d`
-- **Text**: `#e8e8e8`
+| Query | What changes |
+|---|---|
+| `min-width: 1024px` | `.art-right` heroes: the art becomes a right-hand panel `min(55%, 40rem)` faded in from the left; the card's children are capped at `calc(100% - var(--art-width))`; padding-top returns to `--sp-5`. Narrower screens show the art as a `--art-band` band above the content. Build facts in 4 columns |
+| `min-width: 769px` and `max-width: 1023px` | `th`/`td` padding 8px 10px |
+| `min-width: 769px` | Trial tables use `table-layout: fixed` with column widths: Role 3rem, Frequency 6.5rem, Links 7rem. Build facts in 2 columns (4 from 1024px). Other players limited to 45rem |
+| `max-width: 768px` | See the mobile layout below |
+| `max-width: 360px` | Ability tiles drop to 2 columns, so long names do not split mid-word |
 
-### Interactive States
-- **Hover**: Enhanced glow and brightness
-- **Active**: Saturated colors
-- **Disabled**: Muted tones
-- **Success**: Green gradients
-- **Warning**: Orange/red gradients
+### Mobile layout (≤768px)
 
-## 📱 Responsive Design
+- **Page**: container padding 12px, h1 1.5rem, card padding 16px.
+- **Tables become one card per row**:
+  - `thead` is visually hidden and `colgroup` is hidden.
+  - Each `tr` is a `--surface-raised` card with a border and radius.
+  - Each `td` is a two-column row. The label comes from `data-label` through
+    `td::before`: 38% wide, left-aligned, muted 0.8125rem/600. The content is
+    right-aligned and wraps.
+  - The Role cell is 1.25rem.
+  - In the gear table, the Slot cell becomes the card title, with no label.
+- **Touch targets**:
+  - Header nav links, breadcrumb links, encounter links and `.btn` are at least
+    44px tall.
+  - Links in the "Links" and "ESO Logs" cells are 44px tall, with a 1px
+    `--control-border` outline.
+  - Other content links in cells and facts get 4px vertical padding, which gives
+    targets of 24px or more.
+- **Grids**: ability tiles use 3 columns; facts use `minmax(140px, 1fr)`.
 
-### Mobile Optimizations
-- **Touch-Friendly**: Larger tap targets
-- **Simplified Layouts**: Stacked elements on small screens
-- **Readable Text**: Appropriate font sizes
-- **Fast Loading**: Optimized for mobile networks
+## Social cards
 
-### Desktop Features
-- **Hover Effects**: Rich interactions on desktop
-- **Multi-Column Layouts**: Efficient use of screen space
-- **Detailed Animations**: Full animation suite
-- **Keyboard Navigation**: Accessible navigation
+Every page has its own Open Graph / Twitter card, a 1200x630 PNG drawn by
+`src/eso_build_o_rama/social_cards.py` when the pages are generated. The card
+follows the site's rules:
 
-## 🔧 Custom Components
+- White surface, the 6px `--brand-bar` rule across the top, and text in the
+  `:root` colours (heading, text, muted, link green for sets, `--mythic` for the
+  mythic with its "Mythic" tag). Every text colour passes AA on white.
+- The page's art is a band across the top that fades into the surface, as on
+  the home tiles. Text never sits on it. The band takes whatever height the text
+  leaves, in 8px steps from 128px (capped at 400px, more than any card leaves),
+  so every card's text ends about the same distance above the footer. The site
+  card has no footer line, so its text runs down to the safe margin instead.
+  Without art it is a plain 112px strip with "ESOBuild.com" (left out when the
+  title names the site).
+- Most trial pictures carry a translucent crest watermark on their left side
+  (x < 570 of 1200); their band is cut from the clear part to its right.
+- Text is Inter (bundled, SIL OFL), left-aligned, inside a 56px safe margin
+  (X crops cards to about 2:1). The footer is "esobuild.com" and the update
+  (a card whose title names the site, the site card and About, leaves the
+  domain out; the site card serves whichever update is active, so it has no
+  footer line at all).
+- Content per page:
+  - **Build**: the skill lines as the title (assumed lines dotted and muted, as
+    on the page), role and class ("Tank · Arcanist, subclassed with
+    Assassination and Dawn's Wrath"), the model player's class masteries when
+    any were seen ("Masteries: Above and Beyond · An Eye for Exploitation",
+    muted, under the class line), trial › boss, the two sets and the mythic
+    with "worn by N of M" (players, as the page counts them), and in a reserved
+    right column the model player's metric with its own unit (DPS, HPS or CPM),
+    handle and popularity; the column's last line sits level with the last set
+    row. With masteries and a two-line title the divider rule gives way to a
+    plain gap, and if that is still not enough the title steps down a size:
+    the masteries line is never dropped, since the alt text names them.
+    Assumed lines keep the site's dotted underline, which skips
+    descenders.
+  - **Top Builds build**: the same, with "Top Builds · Ossein Cage, Lucent
+    Citadel, Sanity's Edge and 4 more trials" (newest first) in place of the
+    boss. Its players and reports count each player and report once, though
+    the build is ranked by its entries summed over every boss.
+  - **Trial**: name, build and boss counts as numerals, the encounters in page
+    order, and the most common DPS build with the bosses it is most common on.
+  - **Home, Top Builds, Build Finder, About and Updates**: title, counts as
+    numerals ("1 trial", "14 trials"), and one line about the page. Top Builds
+    names the trials its ranking draws on ("from Sunspire to Ossein Cage", as
+    its page does); Updates names its range ("from Update 48 to Update 51").
+    Build Finder shows a strip of six trials' art, edge to edge, so it does not
+    look like Top Builds.
+  - **Root router**: the site card ("ESOBuild.com" and one line), which is
+    also the fallback for any card that cannot be drawn.
+- Nothing is clipped: text that does not fit is set smaller, then ellipsized.
+  A trial's boss list takes one line instead of two when room is short. Then
+  optional groups (the sets of a trial's top build, the boss list, the rule)
+  are dropped whole before anything reaches the footer. A list whose shown
+  names contain "and" ("Jynorah and Skorkhif") is joined with " · ". A wrapped
+  list never ends a line on its separator, and shortened text never ends on a
+  joining word ("subclassed with…", "and…").
+- A card that cannot be drawn is replaced by the site card, with the site
+  card's alt text, so a card problem never stops a page from being written.
 
-### Progress Bars
-```css
-.progress-bar {
-    background: rgba(255, 255, 255, 0.1);
-    border-radius: 4px;
-}
+`og:image:alt` describes the card in words, and the build pages' descriptions use
+the same facts.
 
-.progress-fill {
-    background: linear-gradient(90deg, #11998e, #38ef7d);
-    animation: progress-shimmer 2s infinite;
-}
-```
+## Motion and print
 
-### Status Indicators
-```css
-.status-indicator {
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    box-shadow: 0 0 10px rgba(56, 239, 125, 0.5);
-}
-```
+- The only motion is a 0.12s colour and border transition on links and `.btn`.
+  There are no keyframes.
+- `@media (prefers-reduced-motion: reduce)` turns off every animation and
+  transition.
+- Print: white background and black text. The banner, artwork, nav and skip link
+  are hidden.
 
-### Glass Cards
-```css
-.card {
-    background: rgba(255, 255, 255, 0.1);
-    backdrop-filter: blur(10px);
-    border: 1px solid rgba(255, 255, 255, 0.2);
-}
-```
+## Browser support
 
-## 📊 File Size Impact
-
-### Before Styling
-- Index page: ~7KB
-- Build page: ~15KB
-
-### After Styling
-- Index page: ~19KB (+12KB)
-- Build page: ~27KB (+12KB)
-
-**Total Enhancement**: ~24KB of rich CSS styling for professional MMORPG aesthetic
-
-## 🎯 User Experience
-
-### Visual Hierarchy
-- **Clear Information Architecture**: Easy to scan and read
-- **Consistent Styling**: Unified design language
-- **Intuitive Interactions**: Predictable hover and click behaviors
-- **Accessibility**: High contrast and readable text
-
-### Gaming Atmosphere
-- **Immersive Design**: Feels like a gaming interface
-- **Professional Quality**: High-end visual polish
-- **Performance Focused**: DPS and stats prominently displayed
-- **Community Feel**: Build sharing and comparison features
-
-## 🚀 Future Enhancements
-
-### Potential Additions
-- **Theme Switching**: Light/dark mode toggle
-- **Custom Animations**: More sophisticated effects
-- **Interactive Charts**: Performance visualization
-- **Sound Effects**: Subtle audio feedback (optional)
-
-### Accessibility Improvements
-- **Reduced Motion**: Respect user preferences
-- **High Contrast Mode**: Enhanced visibility options
-- **Screen Reader Support**: Better semantic markup
-- **Keyboard Navigation**: Full keyboard accessibility
-
-## 📝 Conclusion
-
-The new MMORPG-inspired design successfully transforms ESO Build-O-Rama from a basic data display into a professional gaming website. The design is:
-
-- ✅ **Non-Copyright-Infringing**: Uses only CSS and standard techniques
-- ✅ **Professional Quality**: High-end visual polish
-- ✅ **User-Friendly**: Intuitive and accessible
-- ✅ **Performance Optimized**: Fast loading and smooth animations
-- ✅ **Mobile Responsive**: Works on all devices
-- ✅ **Future-Proof**: Modern CSS techniques with fallbacks
-
-The visual enhancements significantly improve the user experience while maintaining the site's core functionality and data integrity.
+The artwork fades use `mask-image` (with the `-webkit-` prefix for Safari and older
+Chrome). A browser without mask support shows the art with a hard edge instead of
+a fade. Text never overlaps the art, so contrast is unaffected.

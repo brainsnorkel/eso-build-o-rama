@@ -12,7 +12,7 @@ ESO Build-O-Rama scans the top-ranked ESO Logs trial reports, identifies common 
 
 A build is featured if it appears frequently in the top 10 ranked logs for a specific boss:
 - **DPS Builds**: 5 or more occurrences
-- **Tank/Healer Builds**: 3 or more occurrences
+- **Tank/Healer Builds**: 2 or more occurrences
 
 ### Build Definition
 
@@ -58,7 +58,7 @@ A "build" consists of:
 - Meaningful alt text for all images
 - High-contrast focus indicators for keyboard navigation
 - Accessible breadcrumb navigation
-- Screen reader text for visual indicators (role emojis)
+- Screen reader text for visual indicators (role icons)
 - See [docs/accessibility.md](docs/accessibility.md) for full details
 
 ### Performance
@@ -85,7 +85,7 @@ A "build" consists of:
 
 ### Deployment
 - GitHub Actions for automated scanning
-- Staggered schedule (each trial updated every 14 hours)
+- Staggered schedule (one trial per hour; each trial updated once or twice a day)
 - GitHub Pages hosting with CDN distribution
 - Branch isolation (develop for testing, main for production)
 
@@ -117,7 +117,7 @@ source ~/.zshrc  # or ~/.bashrc
 **Main Branch** (`main`):
 - Production code
 - Outputs to `output/` directory
-- Triggers GitHub Actions on push
+- Deploys from the hourly cron (:04 UTC) or a manual workflow dispatch; a push or merge alone deploys nothing
 - Deploys to esobuild.com
 
 **Development Branch** (`develop`):
@@ -330,7 +330,7 @@ Comprehensive meta tags on every page:
 - Unique, keyword-rich meta descriptions
 - Keywords meta tag with relevant ESO search terms
 - Canonical URLs to prevent duplicate content
-- Open Graph and Twitter Card tags for social sharing
+- Open Graph and Twitter Card tags, with a social card image drawn for every page
 
 ### Submitting to Search Engines
 
@@ -382,32 +382,31 @@ Tables convert to vertical cards on mobile:
 
 ### Schedule
 
-Workflow runs every hour, cycling through 14 trials. Each trial updates approximately every 14 hours.
-
-**Reference time**: 20:00 UTC (8:00 PM UTC)
+Workflow runs every hour at :04 UTC. The trial index is the UTC hour % 14, so Aetherian Archive to Rockgrove update twice a day and the last four trials once a day.
 
 ```
-Index 0  (20:00 UTC) → Aetherian Archive
-Index 1  (21:00 UTC) → Hel Ra Citadel
-Index 2  (22:00 UTC) → Sanctum Ophidia
-Index 3  (23:00 UTC) → Maw of Lorkhaj
-Index 4  (00:00 UTC) → Halls of Fabrication
-Index 5  (01:00 UTC) → Asylum Sanctorium
-Index 6  (02:00 UTC) → Cloudrest
-Index 7  (03:00 UTC) → Sunspire
-Index 8  (04:00 UTC) → Kyne's Aegis
-Index 9  (05:00 UTC) → Rockgrove
-Index 10 (06:00 UTC) → Dreadsail Reef
-Index 11 (07:00 UTC) → Sanity's Edge
-Index 12 (08:00 UTC) → Lucent Citadel
-Index 13 (09:00 UTC) → Ossein Cage
+Index 0  (00:04 and 14:04 UTC) → Aetherian Archive
+Index 1  (01:04 and 15:04 UTC) → Hel Ra Citadel
+Index 2  (02:04 and 16:04 UTC) → Sanctum Ophidia
+Index 3  (03:04 and 17:04 UTC) → Maw of Lorkhaj
+Index 4  (04:04 and 18:04 UTC) → Halls of Fabrication
+Index 5  (05:04 and 19:04 UTC) → Asylum Sanctorium
+Index 6  (06:04 and 20:04 UTC) → Cloudrest
+Index 7  (07:04 and 21:04 UTC) → Sunspire
+Index 8  (08:04 and 22:04 UTC) → Kyne's Aegis
+Index 9  (09:04 and 23:04 UTC) → Rockgrove
+Index 10 (10:04 UTC only) → Dreadsail Reef
+Index 11 (11:04 UTC only) → Sanity's Edge
+Index 12 (12:04 UTC only) → Lucent Citadel
+Index 13 (13:04 UTC only) → Ossein Cage
 ```
 
 ### Triggers
 
-1. **Schedule**: `0 * * * *` (every hour at :00)
+1. **Schedule**: `4 * * * *` (every hour at :04 UTC)
 2. **Manual**: Workflow dispatch with optional trial_id parameter
-3. **Push**: Main branch only (develop branch excluded)
+
+There is no push trigger: a push or merge to main deploys nothing until the next scheduled or dispatched run.
 
 ### Workflow Steps
 
@@ -510,8 +509,9 @@ eso-build-o-rama/
 │   ├── trials.json                   # Trial definitions
 │   └── trial_bosses.json             # Boss lists per trial
 ├── docs/                             # Additional documentation
-├── output/                           # Production output (main)
-│   └── builds.json                   # Persistent data (tracked)
+├── output/                           # Production output (main): tracks the frozen
+│                                     # archives (u48-u50), root files and static/icons;
+│                                     # the current update is built by CI, not tracked
 ├── output-dev/                       # Development output (gitignored)
 ├── src/eso_build_o_rama/
 │   ├── main.py                       # Application orchestrator
@@ -588,7 +588,7 @@ git push origin main
 
 | Branch    | Output Dir    | Git Tracked | Deployed |
 |-----------|---------------|-------------|----------|
-| main      | `output/`     | builds.json only | Yes (GitHub Pages) |
+| main      | `output/`     | Frozen archives (u48-u50), root files, static/icons | Yes (GitHub Pages) |
 | develop   | `output-dev/` | No (gitignored) | No |
 
 ### Testing Checklist
@@ -606,7 +606,7 @@ git push origin main
 
 ### No Publishable Builds Found
 
-This is expected for older trials with diverse meta. Top players in trials like Sanctum Ophidia or Hel Ra Citadel may use varied builds that don't meet the 5+/3+ threshold. These trials won't appear on the index page.
+This is expected for older trials with diverse meta. Top players in trials like Sanctum Ophidia or Hel Ra Citadel may use varied builds that don't meet the 5+/2+ threshold. These trials won't appear on the index page.
 
 ### Mundus Showing Unknown
 

@@ -6,7 +6,51 @@
     <meta name="description" content="Browse all ESO Meta Build Explorer update directories.">
     <meta name="robots" content="index, follow">
     <title>ESO Meta Build Explorer | Updates Directory</title>
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="ESOBuild.com - Updates Directory">
+    <meta property="og:description" content="Browse the ESO trial builds of every game update on ESOBuild.com.">
+    <meta property="og:url" content="https://esobuild.com/updates.html">
+    <meta property="og:site_name" content="ESOBuild.com">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="ESOBuild.com - Updates Directory">
+    <meta name="twitter:description" content="Browse the ESO trial builds of every game update on ESOBuild.com.">
+    {%- if social_image_url %}
+    <meta property="og:image" content="{{ social_image_url }}">
+    <meta property="og:image:type" content="image/png">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="{{ social_image_alt }}">
+    <meta name="twitter:image" content="{{ social_image_url }}">
+    <meta name="twitter:image:alt" content="{{ social_image_alt }}">
+    {%- endif %}
     <style>
+        /* Standalone page (does not extend base.html): tokens and rules copied from
+           base.html so the directory matches the rest of the site. */
+        :root {
+            --bg: #f4f5f7;
+            --surface: #ffffff;
+            --border: #dfe3e8;
+            --border-strong: #c8ced6;
+            --control-border: #7b8390;
+            --text-heading: #111418;
+            --text: #1f242c;
+            --text-muted: #59616c;
+            --accent: #0d6f45;
+            --brand-bar: #11998e;
+            --link: #0d6f45;
+            --link-hover: #0a5a37;
+            --link-underline: rgba(13, 111, 69, 0.35);
+            --radius: 8px;
+            --sp-1: 4px;
+            --sp-2: 8px;
+            --sp-3: 12px;
+            --sp-4: 16px;
+            --sp-5: 24px;
+            --sp-6: 32px;
+            --sp-7: 48px;
+            color-scheme: light;
+        }
+
         * {
             margin: 0;
             padding: 0;
@@ -15,127 +59,172 @@
 
         body {
             font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-            line-height: 1.6;
-            color: #e8e8e8;
-            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%);
+            font-size: 1rem;
+            line-height: 1.5;
+            color: var(--text);
+            background: var(--bg);
+            border-top: 3px solid var(--brand-bar);
             min-height: 100vh;
+            -webkit-text-size-adjust: 100%;
+            text-size-adjust: 100%;
         }
 
         .container {
             max-width: 1200px;
             margin: 0 auto;
-            padding: 20px;
+            padding: var(--sp-5) 20px 0;
         }
 
         header {
-            margin-bottom: 24px;
+            margin-bottom: var(--sp-4);
         }
 
         h1 {
-            color: #ffffff;
-            font-size: 2.2rem;
-            margin-bottom: 8px;
+            color: var(--text-heading);
+            font-size: 1.75rem;
+            font-weight: 700;
+            line-height: 1.2;
+            margin-bottom: var(--sp-1);
         }
 
         .subtitle {
-            color: #e8e8e8;
-            opacity: 0.92;
+            color: var(--text-muted);
         }
 
+        a {
+            color: var(--link);
+            text-decoration: underline;
+            text-decoration-color: var(--link-underline);
+            text-decoration-thickness: 1px;
+            text-underline-offset: 2px;
+            transition: color 0.12s ease, text-decoration-color 0.12s ease, border-color 0.12s ease;
+        }
+
+        a:hover {
+            color: var(--link-hover);
+            text-decoration-color: currentColor;
+        }
+
+        *:focus {
+            outline: 3px solid var(--accent);
+            outline-offset: 2px;
+        }
+
+        *:focus:not(:focus-visible) {
+            outline: none;
+        }
+
+        *:focus-visible {
+            outline: 3px solid var(--accent);
+            outline-offset: 2px;
+        }
+
+        /* Same control as base.html .btn */
         .back-link {
-            display: inline-block;
-            margin: 20px 0 24px;
-            color: #38ef7d;
-            text-decoration: none;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            margin-bottom: var(--sp-5);
+            padding: 6px 12px;
+            background: transparent;
+            border: 1px solid var(--control-border);
+            border-radius: 6px;
+            color: var(--text);
+            font-size: 0.875rem;
             font-weight: 600;
-            padding: 10px 20px;
-            background: rgba(56, 239, 125, 0.1);
-            border: 1px solid rgba(56, 239, 125, 0.3);
-            border-radius: 25px;
-            transition: all 0.2s ease;
+            line-height: 1.4;
+            text-decoration: none;
+            transition: border-color 0.12s ease, color 0.12s ease;
         }
 
         .back-link:hover {
-            background: rgba(56, 239, 125, 0.2);
-            border-color: rgba(56, 239, 125, 0.5);
+            border-color: var(--accent);
+            color: var(--text-heading);
         }
 
         .updates-grid {
             display: grid;
             grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-            gap: 20px;
+            gap: var(--sp-4);
         }
 
+        /* Same surface as base.html .card */
         .update-card {
-            background: rgba(255, 255, 255, 0.1);
-            backdrop-filter: blur(10px);
-            border: 1px solid rgba(255, 255, 255, 0.2);
-            border-radius: 12px;
-            padding: 20px;
-            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: var(--sp-5);
         }
 
         .update-card h2 {
-            color: #ffffff;
+            color: var(--text-heading);
             font-size: 1.25rem;
-            margin-bottom: 12px;
+            font-weight: 600;
+            line-height: 1.25;
+            margin-bottom: var(--sp-1);
         }
 
         .meta-row {
             display: flex;
-            align-items: center;
+            flex-wrap: wrap;
+            align-items: baseline;
             justify-content: space-between;
-            gap: 12px;
-            margin-bottom: 14px;
+            gap: var(--sp-1) var(--sp-3);
+            margin-bottom: var(--sp-3);
+            color: var(--text-muted);
+            font-size: 0.875rem;
         }
 
-        .badge {
-            display: inline-flex;
-            align-items: center;
-            border-radius: 999px;
-            padding: 4px 10px;
-            font-size: 0.85rem;
-            font-weight: 700;
-            letter-spacing: 0.01em;
-        }
-
-        .badge-active {
-            background: rgba(56, 239, 125, 0.2);
-            border: 1px solid rgba(56, 239, 125, 0.45);
-            color: #38ef7d;
-        }
-
-        .badge-archived {
-            background: rgba(255, 165, 0, 0.18);
-            border: 1px solid rgba(255, 165, 0, 0.45);
-            color: #ffb347;
-        }
-
-        .badge-pending {
-            background: rgba(128, 128, 128, 0.2);
-            border: 1px solid rgba(200, 200, 200, 0.35);
-            color: #c8c8c8;
-        }
-
-        .update-link {
-            color: #38ef7d;
-            text-decoration: none;
+        /* Status is plain text: no pill, and no orange (orange means Mythic on this site) */
+        .status {
             font-weight: 600;
         }
 
-        .update-link:hover {
-            text-decoration: underline;
+        .update-link {
+            display: inline-block;
+            padding: var(--sp-1) 0;
+            font-weight: 600;
         }
 
         .update-link-disabled {
-            color: #9aa0ab;
+            display: inline-block;
+            padding: var(--sp-1) 0;
+            color: var(--text-muted);
             font-weight: 600;
         }
 
         footer {
-            margin-top: 30px;
-            color: #b9c2d0;
-            font-size: 0.9rem;
+            margin-top: var(--sp-7);
+            padding: var(--sp-5) 0;
+            border-top: 1px solid var(--border);
+            color: var(--text-muted);
+            font-size: 0.8125rem;
+        }
+
+        @media (max-width: 768px) {
+            .container {
+                padding: var(--sp-4) var(--sp-3) 0;
+            }
+
+            h1 {
+                font-size: 1.5rem;
+            }
+
+            .update-card {
+                padding: var(--sp-4);
+            }
+
+            .back-link {
+                min-height: 44px;
+            }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after {
+                animation: none !important;
+                transition: none !important;
+                scroll-behavior: auto !important;
+            }
         }
     </style>
 </head>
@@ -155,11 +244,11 @@
 
                 <div class="meta-row">
                     {% if update.status == "active" %}
-                    <span class="badge badge-active">Active</span>
+                    <span class="status status-active">Active</span>
                     {% elif update.status == "archived" %}
-                    <span class="badge badge-archived">Archived</span>
+                    <span class="status status-archived">Archived</span>
                     {% else %}
-                    <span class="badge badge-pending">Coming Soon</span>
+                    <span class="status status-pending">Coming Soon</span>
                     {% endif %}
 
                     <span>{{ update.label }}</span>

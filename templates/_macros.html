@@ -1,0 +1,147 @@
+{#- Shared markup for page templates. Import with: {% import "_macros.html" as m %}
+    Styles for every class used here live in base.html. Macros only use filters
+    that exist in every PageGenerator (eso_hub_set_url); callers pass in values
+    from the newer filters (mythic_share, build_href, ...).
+    Adjacent inline items are separated by real whitespace (or &nbsp; where a line
+    must not break), so copied text and screen readers never get glued words. -#}
+
+{#- Role icon: monochrome SVG from the sprite in base.html, plus sr-only text.
+    Unknown or empty role: an en dash and sr-only "Unknown". -#}
+{% macro role_icon(role) -%}
+{%- set r = (role or '')|lower -%}
+{%- if r == 'dps' -%}<svg class="ri" aria-hidden="true" focusable="false"><use href="#ri-dps"/></svg><span class="sr-only">DPS</span>
+{%- elif r == 'healer' -%}<svg class="ri" aria-hidden="true" focusable="false"><use href="#ri-healer"/></svg><span class="sr-only">Healer</span>
+{%- elif r == 'tank' -%}<svg class="ri" aria-hidden="true" focusable="false"><use href="#ri-tank"/></svg><span class="sr-only">Tank</span>
+{%- else -%}<span class="ri" aria-hidden="true">–</span><span class="sr-only">Unknown</span>
+{%- endif -%}
+{%- endmacro %}
+
+{#- Breadcrumb. items: list of (label, href_or_none). The last item is the
+    current page (aria-current="page"); separators are hidden from assistive tech. -#}
+{% macro breadcrumb(items) -%}
+<nav class="breadcrumb" aria-label="Breadcrumb">
+    <ol>
+        {%- for label, href in items %}
+        <li>
+            {%- if loop.last -%}
+                {%- if href %}<a href="{{ href }}" aria-current="page">{{ label }}</a>{% else %}<span aria-current="page">{{ label }}</span>{% endif -%}
+            {%- elif href -%}
+                <a href="{{ href }}">{{ label }}</a> <span class="sep" aria-hidden="true">/</span>
+            {%- else -%}
+                <span>{{ label }}</span> <span class="sep" aria-hidden="true">/</span>
+            {%- endif -%}
+        </li>
+        {%- endfor %}
+    </ol>
+</nav>
+{%- endmacro %}
+
+{#- A skill line that no slotted ability proved, filled in from the player's class:
+    dotted and muted, with the explanation as a title. sr: add an sr-only
+    "(assumed)" (leave it off where the text already says "assumed"). -#}
+{% macro padded_line(name, sr=True) -%}
+<span class="subclass-padded" title="Not slotted on the bars; assumed from the player's class">{{ name }}
+{%- if sr %}<span class="sr-only"> (assumed)</span>{% endif %}</span>
+{%- endmacro %}
+
+{#- One-line legend for pages whose tables show padded (dotted) lines. -#}
+{% macro padded_legend(cls) -%}
+<p class="muted {{ cls }}">Dotted skill lines were not slotted on the bars; they are assumed from the player's class.</p>
+{%- endmacro %}
+
+{#- Build name parts, base-class lines in base_class (bold), padded lines dotted,
+    joined " / ". parts: (name, is_base, is_padded) tuples. -#}
+{% macro _name_parts(parts, base_class) -%}
+{%- for name, is_base, is_padded in parts -%}
+{%- if is_padded -%}{{ padded_line(name) }}
+{%- elif is_base -%}<span class="{{ base_class }}">{{ name }}</span>
+{%- else -%}{{ name }}
+{%- endif -%}
+{%- if not loop.last %} / {% endif -%}
+{%- endfor -%}
+{%- endmacro %}
+
+{#- Build name from build.get_display_parts() (or ready-made parts). Linked when
+    href is given. mouse_only: the link repeats another link in the same row, so it
+    is taken out of the tab order and hidden from assistive tech, and an sr-only
+    copy keeps the name readable in the table. -#}
+{% macro build_name(build=None, abbreviated=False, href=None, parts=None, base_class='line-base', mouse_only=False) -%}
+{%- set parts = parts if parts is not none else build.get_display_parts(abbreviated=abbreviated) -%}
+{%- if href and mouse_only -%}
+<span class="sr-only">{% for name, is_base, is_padded in parts %}{{ name }}{% if is_padded %} (assumed){% endif %}{% if not loop.last %} / {% endif %}{% endfor %}</span> <a href="{{ href }}" class="build-name" tabindex="-1" aria-hidden="true">{{ _name_parts(parts, base_class) }}</a>
+{%- elif href -%}
+<a href="{{ href }}" class="build-name">{{ _name_parts(parts, base_class) }}</a>
+{%- else -%}
+<span class="build-name">{{ _name_parts(parts, base_class) }}</span>
+{%- endif -%}
+{%- endmacro %}
+
+{#- ESO-Hub set link: new tab with an sr-only note (no visible arrow on content links). -#}
+{% macro set_link(name) -%}
+<a href="{{ name|eso_hub_set_url }}" target="_blank" rel="noopener noreferrer">{{ name }}<span class="sr-only"> (opens in new tab)</span></a>
+{%- endmacro %}
+
+{#- Mythic set: orange link plus a visible "Mythic" tag. The &nbsp; keeps the tag
+    on the line of the name's last word and still separates the words in text.
+    worn_by/total (None for aggregated builds) add the share: a title, plus
+    sr-only text, or visible muted text when share_visible. -#}
+{% macro mythic(name, worn_by=None, total=None, share_visible=False) -%}
+{%- set known = worn_by is not none and total is not none -%}
+<a class="set-mythic" href="{{ name|eso_hub_set_url }}" target="_blank" rel="noopener noreferrer"{% if known %} title="Worn by {{ worn_by }} of {{ total }} player{{ '' if total == 1 else 's' }}"{% endif %}>{{ name }}<span class="sr-only"> (opens in new tab)</span></a>&nbsp;<span class="tag-mythic">Mythic</span>
+{%- if known %}{% if share_visible %} <span class="mythic-share">worn&nbsp;by {{ worn_by }}&nbsp;of&nbsp;{{ total }}</span>{% else %}<span class="sr-only"> (worn by {{ worn_by }} of {{ total }} player{{ '' if total == 1 else 's' }})</span>{% endif %}{% endif -%}
+{%- endmacro %}
+
+{#- Signature sets, one per line, with the best player's mythic last.
+    share: the mythic_share filter result ({name, worn_by, total}) or None.
+    pieces: optional {set name: piece count}, shown muted after each set.
+    share_visible: show "worn by N of M" as text instead of sr-only.
+    No sets and no mythic: "Various". -#}
+{% macro set_list(set_names, share=None, pieces=None, share_visible=False) -%}
+{%- if set_names or share -%}
+<ul class="set-list">
+{%- for set_name in set_names or [] %}
+<li>{{ set_link(set_name) }}{% set n = (pieces or {}).get(set_name) %}{% if n %} <span class="pieces">{{ n }} piece{{ '' if n == 1 else 's' }}</span>{% endif %}</li>
+{%- else %}
+<li class="muted">Various</li>
+{%- endfor -%}
+{%- if share %}
+<li class="set-mythic-item">{{ mythic(share.name, share.worn_by, share.total, share_visible) }}</li>
+{%- endif %}
+</ul>
+{%- else -%}
+<span class="muted">Various</span>
+{%- endif -%}
+{%- endmacro %}
+
+{#- Player: @handle on top, character name below. Anonymous players ('nil' or
+    empty handle) show the character name only. -#}
+{% macro player_cell(player) -%}
+{%- set handle = player.display_handle() -%}
+{%- if handle %}<span class="player-handle">{{ handle }}</span>{% endif -%}
+{%- if player.character_name %}{% if handle %} {% endif %}<span class="player-char">{{ player.character_name }}</span>
+{%- elif not handle %}<span class="player-char">Unknown</span>
+{%- endif -%}
+{%- endmacro %}
+
+{#- Frequency cell (f = build|frequency), one count per line. Tables sort on
+    entries, so the cell leads with them when a player has several: "48
+    entries", "32 players", "12 reports"; otherwise "32 players", "12 reports",
+    as before. -#}
+{% macro frequency(f) -%}
+{%- set players %}{{ f.players }} player{{ '' if f.players == 1 else 's' }}{% endset -%}
+{%- set reports %}{{ f.reports }} report{{ '' if f.reports == 1 else 's' }}{% endset -%}
+{%- if f.entries != f.players -%}
+<span class="num">{{ f.entries }} entr{{ 'y' if f.entries == 1 else 'ies' }}</span> <span class="cell-sub num">{{ players }}</span> <span class="cell-sub num">{{ reports }}</span>
+{%- else -%}
+<span class="num">{{ players }}</span> <span class="cell-sub num">{{ reports }}</span>
+{%- endif -%}
+{%- endmacro %}
+
+{#- External link: new tab, rel noopener noreferrer, a visible arrow hidden from
+    assistive tech and an sr-only "(opens in new tab)". Renders nothing without a url.
+    label (optional) sets an aria-label; the new-tab note is appended to it. -#}
+{% macro ext_link(url, text, cls='', label='') -%}
+{%- if url -%}
+<a href="{{ url }}" target="_blank" rel="noopener noreferrer"{% if cls %} class="{{ cls }}"{% endif %}{% if label %} aria-label="{{ label }} (opens in new tab)"{% endif %}>{{ text }} <span aria-hidden="true">↗</span><span class="sr-only"> (opens in new tab)</span></a>
+{%- endif -%}
+{%- endmacro %}

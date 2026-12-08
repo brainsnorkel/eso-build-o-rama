@@ -458,15 +458,35 @@ def test_finder_escapes_apostrophes_in_attributes(gen, tmp_path):
     build = make_build("Kyne's Aegis", "Yandir the Butcher", player_name="@O'Brien")
     soup = _finder_soup_for(gen, tmp_path, [build])
     tr = _data_rows(soup)[0]
-    assert tr.select_one("a.finder-esologs-link")["aria-label"] == "Open @O'Brien's log on ESO Logs"
+    # The ESO Logs link opens a new tab; its label says so (spec: external links).
+    assert (
+        tr.select_one("a.finder-esologs-link")["aria-label"]
+        == "Open @O'Brien's log on ESO Logs (opens in new tab)"
+    )
     parts = " / ".join(name for name, _base, _padded in build.get_display_parts(abbreviated=True))
     assert (
         tr.select_one("a.finder-build-link")["aria-label"]
         == f"View Build: {parts}, Deadly Strike + Perfected Ansuul's Torment"
         " (Kyne's Aegis, Yandir the Butcher)"
     )
+    # Set links carry an sr-only new-tab note; compare the visible name.
     set_links = tr.select('td[data-label="Signature Sets"] a')
-    assert "Perfected Ansuul's Torment" in [a.get_text() for a in set_links]
+    visible = [
+        "".join(s for s in a.find_all(string=True) if not s.find_parent(class_="sr-only"))
+        for a in set_links
+    ]
+    assert "Perfected Ansuul's Torment" in visible
+    assert all("(opens in new tab)" in a.get_text() for a in set_links)
+
+
+def test_finder_esologs_label_for_anonymous_player_uses_character(gen, tmp_path):
+    build = make_build("Rockgrove", "Oaxiltso", player_name="nil",
+                       player_url="https://www.esologs.com/reports/ABC123?fight=7")
+    tr = _data_rows(_finder_soup_for(gen, tmp_path, [build]))[0]
+    assert (
+        tr.select_one("a.finder-esologs-link")["aria-label"]
+        == "Open Char's log on ESO Logs (opens in new tab)"
+    )
 
 
 def test_finder_view_build_labels_unique_when_only_sets_differ(gen, tmp_path):
@@ -487,6 +507,19 @@ def test_finder_frequency_pluralisation(gen, tmp_path):
     soup = _finder_soup_for(gen, tmp_path, [build])
     cell = _data_rows(soup)[0].find("td", attrs={"data-label": "Frequency"})
     assert cell.get_text(" ", strip=True).startswith("1 player / 1 report ")
+
+
+def test_finder_frequency_leads_with_entries_when_a_player_has_several(gen, tmp_path):
+    build = make_build("Rockgrove", "Oaxiltso")
+    best = build.best_player
+    again = PlayerBuild(player_name=best.player_name, character_name=best.character_name, class_name="Nightblade",
+                        role="dps", report_code="DEF456")
+    other = PlayerBuild(player_name="@Other", character_name="Other", class_name="Nightblade", role="dps",
+                        report_code="DEF456")
+    build.all_players, build.count, build.report_count = [best, again, other], 3, 2
+    soup = _finder_soup_for(gen, tmp_path, [build])
+    cell = _data_rows(soup)[0].find("td", attrs={"data-label": "Frequency"})
+    assert cell.get_text(" ", strip=True).startswith("3 entries 2 players / 2 reports ")
 
 
 def test_finder_filters_hidden_without_js_and_noscript_present(finder_soup):

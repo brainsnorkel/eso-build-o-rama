@@ -1,26 +1,23 @@
 {% extends "base.html" %}
+{% import "_macros.html" as m %}
 
-{% block title %}{{ build.get_display_name() }} - {{ build.trial_name }} {{ build.boss_name }} | ESO Build Guide{% endblock %}
+{% block title %}{{ build.get_display_name() }} - {% if is_aggregated %}Top Builds{% else %}{{ build.trial_name }} {{ build.boss_name }}{% endif %} | ESO Build Guide{% endblock %}
 
-{% block meta_description %}{{ build.get_display_name() }} {{ best_player.role|upper }} build for {{ build.trial_name }} {{ build.boss_name }} in Elder Scrolls Online. {{ best_player.dps|format_dps }} DPS with {{ build.get_sorted_sets()|join(', ') }} gear sets. Complete guide with abilities, gear, and mundus stone.{% endblock %}
+{% block meta_description %}{{ meta_description }}{% endblock %}
 
-{% block keywords %}{{ build.get_display_name() }}, ESO {{ build.get_display_name() }}, {{ build.trial_name }} {{ build.boss_name }} build, {{ best_player.role }} build, {% for set_name in build.get_sorted_sets() %}{{ set_name }}, {% endfor %}ESO build guide, Elder Scrolls Online{% endblock %}
+{% block keywords %}{{ build.get_display_name() }}, ESO {{ build.get_display_name() }}, {% if is_aggregated %}Top Builds, {% for t in build.trials_appeared_in %}{{ t }} build, {% endfor %}{% else %}{{ build.trial_name }} {{ build.boss_name }} build, {% endif %}{{ best_player.role }} build, {% for set_name in build.get_sorted_sets() %}{{ set_name }}, {% endfor %}ESO build guide, Elder Scrolls Online{% endblock %}
 
 {% block canonical_url %}{% if is_develop %}https://brainsnorkel.github.io/eso-build-o-rama/{{ trial_slug }}-{{ build.boss_name|lower|replace(' ', '-')|replace("'", '')|replace('&', 'and') }}-{{ build.build_slug }}.html{% else %}https://esobuild.com/{{ trial_slug }}-{{ build.boss_name|lower|replace(' ', '-')|replace("'", '')|replace('&', 'and') }}-{{ build.build_slug }}.html{% endif %}{% endblock %}
 
 {% block og_type %}article{% endblock %}
 
-{% block og_title %}{{ build.get_display_name() }} - {{ build.trial_name }} {{ build.boss_name }} | ESO Build{% endblock %}
+{% block og_title %}{{ build.get_display_name() }} - {% if is_aggregated %}Top Builds{% else %}{{ build.trial_name }} {{ build.boss_name }}{% endif %} | ESO Build{% endblock %}
 
-{% block og_description %}{{ build.get_display_name() }} {{ best_player.role|upper }} build achieving {{ best_player.dps|format_dps }} DPS in {{ build.trial_name }} {{ build.boss_name }}. Complete gear, abilities, and mundus stone guide featuring {{ best_player.player_name }}.{% endblock %}
+{% block og_description %}{{ social_description or meta_description }}{% endblock %}
 
-{% block og_image_alt %}{{ build.get_display_name() }} build for {{ build.trial_name }} {{ build.boss_name }} - {{ best_player.dps|format_dps }} DPS{% endblock %}
+{% block twitter_title %}{{ build.get_display_name() }} - {% if is_aggregated %}Top Builds{% else %}{{ build.trial_name }} {{ build.boss_name }}{% endif %}{% endblock %}
 
-{% block twitter_title %}{{ build.get_display_name() }} - {{ build.trial_name }} {{ build.boss_name }}{% endblock %}
-
-{% block twitter_description %}{{ build.get_display_name() }} {{ best_player.role|upper }} build: {{ best_player.dps|format_dps }} DPS featuring @{{ best_player.player_name }}.{% endblock %}
-
-{% block twitter_image_alt %}{{ build.get_display_name() }} build for {{ build.trial_name }} {{ build.boss_name }} - {{ best_player.dps|format_dps }} DPS{% endblock %}
+{% block twitter_description %}{{ social_description or meta_description }}{% endblock %}
 
 {% block structured_data %}
 <script type="application/ld+json">
@@ -34,6 +31,20 @@
       "name": "Home",
       "item": "{% if is_develop %}https://brainsnorkel.github.io/eso-build-o-rama/index.html{% else %}https://esobuild.com/index.html{% endif %}"
     },
+    {%- if is_aggregated %}
+    {
+      "@type": "ListItem",
+      "position": 2,
+      "name": "Top Builds",
+      "item": "{% if is_develop %}https://brainsnorkel.github.io/eso-build-o-rama/{{ trial_slug }}.html{% else %}https://esobuild.com/{{ trial_slug }}.html{% endif %}"
+    },
+    {
+      "@type": "ListItem",
+      "position": 3,
+      "name": "{{ build.get_display_name() }}",
+      "item": "{% if is_develop %}https://brainsnorkel.github.io/eso-build-o-rama/tldr-{{ build.build_slug }}.html{% else %}https://esobuild.com/tldr-{{ build.build_slug }}.html{% endif %}"
+    }
+    {%- else %}
     {
       "@type": "ListItem",
       "position": 2,
@@ -52,6 +63,7 @@
       "name": "{{ build.get_display_name() }}",
       "item": "{% if is_develop %}https://brainsnorkel.github.io/eso-build-o-rama/{{ trial_slug }}-{{ build.boss_name|lower|replace(' ', '-')|replace("'", '')|replace('&', 'and') }}-{{ build.build_slug }}.html{% else %}https://esobuild.com/{{ trial_slug }}-{{ build.boss_name|lower|replace(' ', '-')|replace("'", '')|replace('&', 'and') }}-{{ build.build_slug }}.html{% endif %}"
     }
+    {%- endif %}
   ]
 }
 </script>
@@ -59,8 +71,14 @@
 {
   "@context": "https://schema.org",
   "@type": "HowTo",
+{%- if is_aggregated %}
+{%- set n_trials = build.trials_appeared_in|length %}
+  "name": "{{ build.get_display_name() }} Build - Top Builds",
+  "description": "Complete {{ best_player.role|upper }} build guide for one of the Top Builds in Elder Scrolls Online, seen in {{ n_trials }} trial{{ '' if n_trials == 1 else 's' }}, achieving {{ best_player.get_primary_metric()|format_metric }} {{ best_player.get_primary_metric_name() }}.",
+{%- else %}
   "name": "{{ build.get_display_name() }} Build for {{ build.trial_name }} {{ build.boss_name }}",
-  "description": "Complete {{ best_player.role|upper }} build guide for {{ build.trial_name }} {{ build.boss_name }} in Elder Scrolls Online, achieving {{ best_player.dps|format_dps }} DPS.",
+  "description": "Complete {{ best_player.role|upper }} build guide for {{ build.trial_name }} {{ build.boss_name }} in Elder Scrolls Online, achieving {{ best_player.get_primary_metric()|format_metric }} {{ best_player.get_primary_metric_name() }}.",
+{%- endif %}
   "about": {
     "@type": "VideoGame",
     "name": "The Elder Scrolls Online"
@@ -85,7 +103,7 @@
       "@type": "HowToStep",
       "name": "Configure Bar 1 Abilities",
       "text": "Set up main ability bar with: {% for ability in best_player.abilities_bar1 %}{{ ability.ability_name or 'Empty' }}{% if not loop.last %}, {% endif %}{% endfor %}"
-    }{% if best_player.abilities_bar2 %},{% endif %}
+    },
     {% endif %}
     {% if best_player.abilities_bar2 %}
     {
@@ -103,232 +121,423 @@
   "totalTime": "PT30M",
   "estimatedCost": {
     "@type": "MonetaryAmount",
-    "value": "{{ best_player.dps }}",
-    "description": "DPS Performance"
+    "value": "{{ best_player.get_primary_metric() }}",
+    "description": "{{ best_player.get_primary_metric_name() }} Performance"
   }
 }
 </script>
 {% endblock %}
 
-{% block content %}
-<nav aria-label="Breadcrumb" style="margin-bottom: 20px; font-size: 0.9em;">
-    <ol style="list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; align-items: center;">
-        <li style="display: flex; align-items: center;">
-            <a href="index.html" style="color: #38ef7d; text-decoration: none;">Home</a>
-            <span style="color: #666; margin: 0 10px;" aria-hidden="true">/</span>
-        </li>
-        <li style="display: flex; align-items: center;">
-            <a href="{{ trial_slug }}.html" style="color: #38ef7d; text-decoration: none;">{{ build.trial_name }}</a>
-            <span style="color: #666; margin: 0 10px;" aria-hidden="true">/</span>
-        </li>
-        <li style="display: flex; align-items: center;">
-            <span style="color: #a8edea;">{{ build.boss_name }}</span>
-            <span style="color: #666; margin: 0 10px;" aria-hidden="true">/</span>
-        </li>
-        <li>
-            <span style="color: #fff;" aria-current="page">{{ build.get_display_name() }}</span>
-        </li>
-    </ol>
-</nav>
+{% block page_styles %}
+        .build-head h1 {
+            font-size: 1.5rem;
+        }
 
-<div class="card">
-    <h2>{% for name, is_base, is_padded in build.get_display_parts() %}{% if is_padded %}<span class="subclass-padded" title="Not slotted on the bars; assumed from the player's class">{{ name }}</span>{% elif is_base %}<span style="font-weight: 900; color: #fff;">{{ name }}</span>{% else %}{{ name }}{% endif %}{% if not loop.last %} / {% endif %}{% endfor %}</h2>
-    {% if build.get_padded_subclasses() %}<p class="subclass-padded-note">Dotted lines were not slotted on the bars and are assumed from the player's class.</p>{% endif %}
-    
+        .build-head .card-head {
+            margin-bottom: var(--sp-1);
+        }
+
+        .build-head .page-meta {
+            margin-bottom: 0;
+        }
+
+        .build-head .subclass-padded-note {
+            margin: var(--sp-1) 0 0;
+        }
+
+        .build-head .build-info {
+            margin-top: var(--sp-3);
+            padding-top: var(--sp-3);
+        }
+
+        /* Two columns on tablets, where four would squeeze handles until they
+           break mid-word; four from 1024px, the Sets (longest values) widest. */
+        @media (min-width: 769px) {
+            .build-head .build-info {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+        }
+
+        @media (min-width: 1024px) {
+            .build-head .build-info {
+                grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.6fr);
+            }
+        }
+
+        /* Facts: lighter weight for multi-line values */
+        .info-box .value .player-handle + .player-char {
+            font-weight: 400;
+        }
+
+        .info-sets .value {
+            font-size: 0.9375rem;
+            font-weight: 400;
+        }
+
+        .info-box .detail-muted {
+            color: var(--text-muted);
+        }
+
+        .info-box .detail .subclass-padded {
+            font-weight: 600;
+        }
+
+        .build-section h3 {
+            color: var(--text-muted);
+            font-size: 0.875rem;
+        }
+
+        .build-section .abilities-bar:last-child {
+            margin-bottom: 0;
+        }
+
+        .gear-table td[data-label="Slot"] {
+            white-space: nowrap;
+            color: var(--text-muted);
+            font-weight: 600;
+        }
+
+        /* Class box assumed names (see assumed_detail): inline, not inline-block,
+           so a long name wraps between its words and keeps its comma with its
+           last word. */
+        .detail-assumed .subclass-padded {
+            display: inline;
+        }
+
+        /* The metric's unit only shows on phones, where the column header is hidden */
+        .metric-unit {
+            display: none;
+        }
+
+        .players-note {
+            margin-top: var(--sp-3);
+            font-size: 0.8125rem;
+            color: var(--text-muted);
+        }
+
+        /* Desktop: keep the metric and link near the name instead of spreading
+           three columns across the whole card */
+        @media (min-width: 769px) {
+            .players-wrap {
+                max-width: 45rem;
+            }
+        }
+
+        @media (max-width: 768px) {
+            .build-head h1 {
+                font-size: 1.375rem;
+            }
+
+            /* The slot names each gear card, so it needs no label */
+            .gear-table td[data-label="Slot"] {
+                display: block;
+                text-align: left;
+                color: var(--text-heading);
+            }
+
+            .gear-table td[data-label="Slot"]::before {
+                content: none;
+            }
+
+            /* Other players: one line per player (name left, metric and link
+               right) instead of a labelled card per player. The View link is a
+               fixed column at the right: it sits in the row's reserved right
+               padding (--view-w: the link measures 22px + 3.3em; 3.4em spares a little), so it never wraps on
+               its own and is in the same place on every row. Only the metric moves,
+               to a second line next to it, when the handle cannot fit whole. */
+            .players-table tr {
+                --view-w: calc(3.4em + 22px);
+                position: relative;
+                display: flex;
+                flex-wrap: wrap;
+                align-items: center;
+                gap: var(--sp-1) var(--sp-3);
+                /* The View link is out of flow: keep the row as tall as it
+                   (max(44px, line + padding)), plus this padding and the border. */
+                min-height: calc(max(44px, 1.375em + 22px) + 2 * var(--sp-2) + 1px);
+                margin: 0;
+                padding: var(--sp-2) calc(var(--view-w) + var(--sp-3)) var(--sp-2) 0;
+                background: none;
+                border: 0;
+                border-bottom: 1px solid var(--border);
+                border-radius: 0;
+            }
+
+            .players-table tr:last-child {
+                border-bottom: 0;
+            }
+
+            .players-table tbody tr:hover {
+                background: none;
+            }
+
+            .players-table td {
+                display: block;
+                width: auto;
+                padding: 0;
+                border: 0;
+            }
+
+            .players-table td::before {
+                content: none;
+            }
+
+            /* Basis 0 with the automatic minimum (min-content, as break-word does
+               not shrink it; capped at the row by max-width) puts the metric on the
+               next line exactly when the longest word, usually the handle, would
+               not fit. Only a handle wider than the whole row breaks. */
+            .players-table td:first-child {
+                flex: 1 1 0%;
+                max-width: 100%;
+                text-align: left;
+                overflow-wrap: break-word;
+            }
+
+            /* The metric may shrink, and its unit wrap under the number, when even
+               a line of its own is narrower than "158.0K DPS" (large text on a
+               small phone), so it never runs under the View link. */
+            .players-table td:nth-child(2) {
+                flex: 0 1 auto;
+                margin-left: auto;
+            }
+
+            .players-table td:nth-child(2) .num {
+                white-space: normal;
+            }
+
+            .players-table td:last-child {
+                position: absolute;
+                top: 50%;
+                right: 0;
+                width: var(--view-w);
+                transform: translateY(-50%);
+            }
+
+            .metric-unit {
+                display: inline;
+            }
+        }
+{% endblock %}
+
+{% block content %}
+{#- Lines filled in from the class, on their own muted line, label first like
+    "Masteries: ...": "Assumed: Living Death, Soldier of Apocrypha". Each comma sits
+    right after its name (no space between), so the line wraps between words like
+    ordinary text. Only when a name's last word and its comma are wider than the
+    whole column can the browser's emergency break put the comma on the next line. -#}
+{%- macro assumed_detail(lines) %}
+            <div class="detail detail-muted detail-assumed">Assumed: {% for line in lines %}{{ m.padded_line(line, sr=False) }}{% if not loop.last %}, {% endif %}{% endfor %}</div>
+{%- endmacro %}
+{%- set bp = best_player %}
+{%- set trial_href = trial_slug ~ '.html' %}
+{%- set role_key = (bp.role or '')|lower %}
+{%- set role_word = {'dps': 'DPS', 'healer': 'Healer', 'tank': 'Tank'}.get(role_key, (bp.role or 'Unknown role')|capitalize) %}
+{%- set mythic = bp|mythic_set %}
+{%- set cs = build.get_class_summary() %}
+{#- Other players: each player's best entry, the model player left out. Players
+    are keyed by @handle; anonymous ('nil' or empty) players by report and character
+    name: ESO Logs numbers them per report ('Anonymous 5'), so the same name in two
+    reports is two people. -#}
+{%- set model_key = bp.display_handle() or ('~' ~ (bp.report_code or '') ~ '|' ~ (bp.character_name or '')) %}
+{%- set others = {} %}
+{%- set other_entries = [] %}
+{%- set ns = namespace(model_entries=0) %}
+{%- for player in build.all_players %}
+    {%- set key = player.display_handle() or ('~' ~ (player.report_code or '') ~ '|' ~ (player.character_name or '')) %}
+    {%- if key == model_key %}
+        {%- set ns.model_entries = ns.model_entries + 1 %}
+    {%- else %}
+        {%- set _ = other_entries.append(player) %}
+        {%- if key not in others or player.get_primary_metric() > others[key].get_primary_metric() %}
+            {%- set _ = others.update({key: player}) %}
+        {%- endif %}
+    {%- endif %}
+{%- endfor %}
+{#- The meta line counts entries (build.count, as the trial table does). When a
+    player has more than one entry, it also says how many different players there
+    are, so it always agrees with Other players and its note. -#}
+{%- set entries = build.count %}
+{%- set unique_players = others|length + (1 if ns.model_entries else 0) %}
+{%- set show_entries = build.all_players and entries == build.all_players|length and unique_players != entries %}
+{%- if is_aggregated and build.unique_players %}
+{%- set unique_players = build.unique_players %}
+{%- set show_entries = unique_players != entries %}
+{%- endif %}
+{%- set missing_text = 'One line not detected' if cs.missing == 1 else ('Two lines not detected' if cs.missing == 2 else 'No class lines detected') %}
+
+{%- if is_aggregated %}
+{{ m.breadcrumb([('Home', 'index.html'), ('Top Builds', trial_href), (build.get_display_name(), none)]) }}
+{%- else %}
+{{ m.breadcrumb([('Home', 'index.html'), (build.trial_name, trial_href), (build.boss_name, trial_href ~ '#' ~ (build.boss_name|boss_anchor)), (build.get_display_name(), none)]) }}
+{%- endif %}
+
+<section class="card build-head" aria-labelledby="build-title">
+    <div class="card-head">
+        <h1 id="build-title">{{ m.build_name(build) }}</h1>
+        {{ m.ext_link(bp.player_url, 'View on ESO Logs', 'btn', label='View on ESO Logs: ' ~ (bp.display_handle() or bp.character_name or 'model player') ~ "'s fight") }}
+    </div>
+    <p class="page-meta">{{ role_word }} · {% if is_aggregated and build.trials_appeared_in %}{{ build.trials_appeared_in|join(', ') }}{% else %}{{ build.trial_name }} › {{ build.boss_name }}{% endif %} · {% if show_entries %}{{ entries }} entries from {{ unique_players }} player{{ '' if unique_players == 1 else 's' }}{% else %}{{ entries }} player{{ '' if entries == 1 else 's' }}{% endif %} in {{ build.report_count }} report{{ '' if build.report_count == 1 else 's' }}</p>
+    {%- if cs.assumed %}
+    {%- set one = cs.assumed|length == 1 %}
+    <p class="subclass-padded-note">{% if one %}{{ cs.assumed[0] }} was{% else %}{{ cs.assumed[:-1]|join(', ') }} and {{ cs.assumed[-1] }} were{% endif %} not slotted on the bars; {{ 'it is' if one else 'they are' }} assumed from the player's class and shown dotted.</p>
+    {%- endif %}
+
     <div class="build-info">
         <div class="info-box">
-            <div class="label">Trial &amp; Boss</div>
-            <div class="value">{{ build.trial_name }} - {{ build.boss_name }}</div>
+            <div class="label">Model player</div>
+            <div class="value">{{ m.player_cell(bp) }}</div>
+            <div class="detail num">{{ bp.get_primary_metric()|format_metric }} {{ bp.get_primary_metric_name() }}</div>
+            {%- if is_aggregated %}
+            <div class="detail detail-muted">{{ build.trial_name }} › {{ build.boss_name }}</div>
+            {%- endif %}
         </div>
-        
+
         <div class="info-box">
-            <div class="label">Model Player</div>
-            <div class="value">{{ best_player.get_primary_metric()|format_metric }} {{ best_player.get_primary_metric_name() }}</div>
-            <div style="font-size: 0.8em; margin-top: 5px;">
-                <div>{{ best_player.player_name }} - {{ best_player.character_name }}</div>
-                <a href="{{ best_player.player_url }}" 
-                   target="_blank" 
-                   rel="noopener noreferrer"
-                   style="color: #38ef7d; text-decoration: none; font-size: 0.9em;"
-                   aria-label="View {{ best_player.player_name }}'s character {{ best_player.character_name }} on ESO Logs">
-                    View on ESO Logs →
-                </a>
-            </div>
-        </div>
-        
-        <div class="info-box">
-            <div class="label">Base Class</div>
-            <div class="value">{{ best_player.class_name or 'Unknown' }}</div>
+            <div class="label">Class</div>
+            <div class="value">{{ cs.base_class }}</div>
+            {%- if cs.state == 'unknown_class' %}
+            {%- if cs.lines %}<div class="detail">{{ cs.lines|join(' / ') }}</div>{% endif %}
+            {%- elif cs.state == 'subclassed' %}
+            <div class="detail">{% for line in cs.borrowed %}<span class="borrowed">+{{ line }}</span>{% if not loop.last %} {% endif %}{% endfor %}</div>
+            {%- if cs.assumed %}{{ assumed_detail(cs.assumed) }}{% endif %}
+            {%- if cs.missing %}<div class="detail detail-muted">{{ missing_text }}</div>{% endif %}
+            {%- elif cs.state == 'partial' %}
+            <div class="detail detail-muted">{{ missing_text }}</div>
+            {%- elif cs.state == 'none_slotted' %}
+            <div class="detail detail-muted">No class skills slotted</div>
+            {%- elif cs.state == 'pure_assumed' %}
+            <div class="detail">Pure class</div>
+            {{- assumed_detail(cs.assumed) }}
+            {%- else %}
+            <div class="detail">Pure class</div>
+            {%- endif %}
+            {%- if cs.masteries %}
+            <div class="detail">Masteries: {{ cs.masteries|join(', ') }}</div>
+            {%- endif %}
         </div>
 
         <div class="info-box">
             <div class="label">Mundus</div>
-            <div class="value">{% if best_player.mundus and best_player.mundus != 'Unknown' %}<a href="{{ best_player.mundus|eso_hub_mundus_url }}" target="_blank" rel="noopener noreferrer" style="color: inherit; text-decoration: none; border-bottom: 1px dotted rgba(255, 255, 255, 0.5);">{{ best_player.mundus }}</a>{% else %}{{ best_player.mundus or 'Unknown' }}{% endif %}</div>
+            <div class="value">{% if bp.mundus and bp.mundus != 'Unknown' %}<a href="{{ bp.mundus|eso_hub_mundus_url }}" target="_blank" rel="noopener noreferrer">{{ bp.mundus }}<span class="sr-only"> (opens in new tab)</span></a>{% else %}<span class="muted">{{ bp.mundus or 'Unknown' }}</span>{% endif %}</div>
+        </div>
+
+        <div class="info-box info-sets">
+            <div class="label">Sets</div>
+            <div class="value">{{ m.set_list(build.get_sorted_sets(), build|mythic_share, pieces=bp.sets_equipped, share_visible=True) }}</div>
         </div>
     </div>
-</div>
+</section>
 
-{% if best_player.abilities_bar1 or best_player.abilities_bar2 %}
-<div class="card">
-    <h3>Ability Bars</h3>
-    
-    {% if best_player.abilities_bar1 %}
-    <h4 style="margin-top: 15px; color: #a8edea;">
-        <span class="status-indicator status-online" aria-hidden="true"></span>Bar 1 (Main)
-    </h4>
+{% if bp.abilities_bar1 or bp.abilities_bar2 %}
+<section class="card build-section" aria-labelledby="abilities-title">
+    <h2 id="abilities-title">Abilities</h2>
+    {%- for bar_title, bar in [('Front bar', bp.abilities_bar1), ('Back bar', bp.abilities_bar2)] %}
+    {%- if bar %}
+    <h3>{{ bar_title }}</h3>
     <div class="abilities-bar">
-        {% for ability in best_player.abilities_bar1 %}
-        <div class="ability">
-            {% if ability.ability_icon %}
-            <img src="static/icons/{{ ability.ability_icon }}.png"
-                 alt="{{ ability.ability_name }}{% if ability.skill_line %} from {{ ability.skill_line }}{% endif %}" 
-                 class="ability-icon">
-            {% endif %}
+        {%- for ability in bar %}
+        <div class="ability"{% if ability.ability_name %} title="{{ ability.ability_name }}"{% endif %}>
+            {%- if ability.ability_icon %}
+            <img src="static/icons/{{ ability.ability_icon }}.png" alt="{{ ability.ability_name }}{% if ability.skill_line %} from {{ ability.skill_line }}{% endif %}" class="ability-icon" width="44" height="44">
+            {%- endif %}
             <div class="ability-name">{{ ability.ability_name or 'Empty' }}</div>
         </div>
-        {% endfor %}
+        {%- endfor %}
     </div>
-    {% endif %}
-    
-    {% if best_player.abilities_bar2 %}
-    <h4 style="margin-top: 15px; color: #a8edea;">
-        <span class="status-indicator status-online" aria-hidden="true"></span>Bar 2 (Backup)
-    </h4>
-    <div class="abilities-bar">
-        {% for ability in best_player.abilities_bar2 %}
-        <div class="ability">
-            {% if ability.ability_icon %}
-            <img src="static/icons/{{ ability.ability_icon }}.png"
-                 alt="{{ ability.ability_name }}{% if ability.skill_line %} from {{ ability.skill_line }}{% endif %}" 
-                 class="ability-icon">
-            {% endif %}
-            <div class="ability-name">{{ ability.ability_name or 'Empty' }}</div>
-        </div>
-        {% endfor %}
-    </div>
-    {% endif %}
-</div>
+    {%- endif %}
+    {%- endfor %}
+</section>
 {% endif %}
 
-{% if best_player.gear %}
-<div class="card">
-    <h3>Gear</h3>
-    <table>
-        <caption class="sr-only">Equipped gear and sets for {{ best_player.character_name }}</caption>
-        <thead>
-            <tr>
-                <th scope="col">Slot</th>
-                <th scope="col">Set</th>
-                <th scope="col">Item</th>
-                <th scope="col">Trait</th>
-                <th scope="col">Enchantment</th>
-            </tr>
-        </thead>
-        <tbody>
-            {% for gear in best_player.gear %}
-            {% if gear.slot not in ['backup_necklace', 'backup_ring1'] and gear.slot not in ['slot_14', 'slot_15'] %}
-            <tr>
-                <td data-label="Slot"><strong>{{ gear.slot|title }}</strong></td>
-                <td data-label="Set">
-                    {% if gear.set_name %}
-                        <a href="{{ gear.set_name|eso_hub_set_url }}" target="_blank" rel="noopener noreferrer" style="color: #38ef7d; text-decoration: none;">
-                            {{ gear.set_name }}
-                        </a>
-                    {% else %}
-                        N/A
-                    {% endif %}
-                </td>
-                <td data-label="Item">
-                    {% if gear.slot in ['head', 'chest', 'shoulders', 'belt', 'hands', 'legs', 'feet'] and gear.armor_weight %}
-                        {{ gear.item_name or 'N/A' }} ({{ gear.armor_weight }})
-                    {% else %}
-                        {{ gear.item_name or 'N/A' }}
-                    {% endif %}
-                </td>
-                <td data-label="Trait" title="Trait ID: {{ gear.trait_id or 'None' }}">{{ gear.trait or 'N/A' }}</td>
-                <td data-label="Enchantment" title="Enchant ID: {{ gear.enchant_id or 'None' }}">{{ gear.enchantment or 'N/A' }}</td>
-            </tr>
-            {% endif %}
-            {% endfor %}
-        </tbody>
-    </table>
-    
-    <h4 style="margin-top: 20px;">Sets Used</h4>
-    <div style="display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px;">
-        {% for set_name, count in best_player.sets_equipped.items() %}
-        <div style="background: rgba(168, 237, 234, 0.1); padding: 8px 15px; border-radius: 5px; border: 1px solid rgba(168, 237, 234, 0.3);">
-            <a href="{{ set_name|eso_hub_set_url }}" target="_blank" rel="noopener noreferrer" style="color: #38ef7d; text-decoration: none;">
-                {{ set_name }}
-            </a> ({{ count }} pieces)
-        </div>
-        {% endfor %}
+{% if bp.gear %}
+<section class="card build-section" aria-labelledby="gear-title">
+    <h2 id="gear-title">Gear</h2>
+    <div class="table-wrap">
+        <table class="gear-table">
+            <caption class="sr-only">Equipped gear for {{ bp.character_name or 'the model player' }}</caption>
+            <thead>
+                <tr>
+                    <th scope="col">Slot</th>
+                    <th scope="col">Set</th>
+                    <th scope="col">Item</th>
+                    <th scope="col">Trait</th>
+                    <th scope="col">Enchantment</th>
+                </tr>
+            </thead>
+            <tbody>
+                {#- Skip slots with nothing in them (a two-hander leaves the off hand empty) -#}
+                {%- for gear in bp.gear if gear.slot not in ['backup_necklace', 'backup_ring1', 'slot_14', 'slot_15'] and (gear.set_name or gear.item_name or gear.trait) %}
+                {%- set item_text = gear.item_name or gear.set_name %}
+                {%- set enchant = gear.enchantment if gear.enchantment and gear.enchantment != 'None' else '' %}
+                <tr>
+                    <td data-label="Slot">{{ gear.slot|slot_label }}</td>
+                    <td data-label="Set">
+                        {%- if gear.set_name and mythic and gear.set_name == mythic -%}
+                        <span class="set-mythic-item">{{ m.mythic(gear.set_name) }}</span>
+                        {%- elif gear.set_name -%}
+                        {{ m.set_link(gear.set_name) }}
+                        {%- else -%}
+                        <span class="muted">—</span>
+                        {%- endif -%}
+                    </td>
+                    <td data-label="Item">
+                        {%- if item_text -%}
+                        {{ item_text }}{% if gear.slot in ['head', 'chest', 'shoulders', 'belt', 'hands', 'legs', 'feet'] and gear.armor_weight %} <span class="muted">({{ gear.armor_weight }})</span>{% endif %}
+                        {%- else -%}
+                        <span class="muted">—</span>
+                        {%- endif -%}
+                    </td>
+                    <td data-label="Trait">{% if gear.trait %}{{ gear.trait }}{% else %}<span class="muted">—</span>{% endif %}</td>
+                    <td data-label="Enchantment">{% if enchant %}{{ enchant }}{% else %}<span class="muted">—</span>{% endif %}</td>
+                </tr>
+                {%- endfor %}
+            </tbody>
+        </table>
     </div>
-</div>
+</section>
 {% endif %}
 
-{% if best_player.champion_points %}
-<div class="card">
-    <h3>Champion Points (Blue)</h3>
+{% if bp.champion_points %}
+<section class="card build-section" aria-labelledby="cp-title">
+    <h2 id="cp-title">Champion points</h2>
     <ul>
-        {% for cp in best_player.champion_points %}
+        {%- for cp in bp.champion_points %}
         <li>{{ cp }}</li>
-        {% endfor %}
+        {%- endfor %}
     </ul>
-</div>
+</section>
 {% endif %}
 
-{% if build.all_players|length > 1 %}
-<div class="card">
-    <h3>Other Example Players ({{ build.all_players|length }} total)</h3>
-    <table>
-        <caption class="sr-only">Other players using this build</caption>
-        <thead>
-            <tr>
-                <th scope="col">Player</th>
-                <th scope="col">Character</th>
-                <th scope="col">{{ best_player.get_primary_metric_name() }}</th>
-            </tr>
-        </thead>
-        <tbody>
-            {% set unique_players = {} %}
-            {% for player in build.all_players|sort(attribute='dps', reverse=True) %}
-                {% if player.player_name not in unique_players or player.dps > unique_players[player.player_name].dps %}
-                    {% set _ = unique_players.update({player.player_name: player}) %}
-                {% endif %}
-            {% endfor %}
-            {% for player in unique_players.values()|sort(attribute='dps', reverse=True) %}
-            <tr>
-                <td data-label="Player">
-                    <div>{{ player.player_name }}</div>
-                    <a href="{{ player.player_url }}" 
-                       target="_blank" 
-                       rel="noopener noreferrer"
-                       style="color: #38ef7d; text-decoration: none; font-size: 0.8em;"
-                       aria-label="View {{ player.player_name }}'s report on ESO Logs">
-                        View on ESO Logs →
-                    </a>
-                </td>
-                <td data-label="Character">{{ player.character_name }}</td>
-                <td data-label="{{ best_player.get_primary_metric_name() }}">{{ player.get_primary_metric()|format_metric }}</td>
-            </tr>
-            {% endfor %}
-        </tbody>
-    </table>
-    {% set unique_players = {} %}
-    {% for player in build.all_players %}
-        {% if player.player_name not in unique_players or player.dps > unique_players[player.player_name].dps %}
-            {% set _ = unique_players.update({player.player_name: player}) %}
-        {% endif %}
-    {% endfor %}
-    {% if unique_players|length > 10 %}
-    <p style="margin-top: 10px; color: #7f8c8d; font-style: italic;">
-        Showing top 10 of {{ unique_players|length }} unique players ({{ build.all_players|length }} total entries)
-    </p>
-    {% elif unique_players|length != build.all_players|length %}
-    <p style="margin-top: 10px; color: #7f8c8d; font-style: italic;">
-        {{ unique_players|length }} unique players ({{ build.all_players|length }} total entries)
-    </p>
-    {% endif %}
-</div>
-{% endif %}
+{%- if others %}
+{%- set metric_name = bp.get_primary_metric_name() %}
+{%- set rows = [] %}
+{%- for player in others.values() %}{% set _ = rows.append((player.get_primary_metric(), player)) %}{% endfor %}
+<section class="card build-section" aria-labelledby="players-title">
+    <h2 id="players-title">Other players ({{ others|length }})</h2>
+    <div class="table-wrap players-wrap">
+        <table class="players-table">
+            <caption class="sr-only">Other players using this build, best entry per player</caption>
+            <thead>
+                <tr>
+                    <th scope="col">Player</th>
+                    <th scope="col">{{ metric_name }}</th>
+                    <th scope="col">ESO Logs</th>
+                </tr>
+            </thead>
+            <tbody>
+                {%- for metric, player in rows|sort(attribute='0', reverse=True) %}
+                <tr>
+                    <td data-label="Player">{{ m.player_cell(player) }}</td>
+                    <td data-label="{{ metric_name }}"><span class="num">{{ metric|format_metric }}{% if player.get_primary_metric_name() != metric_name %} {{ player.get_primary_metric_name() }}{% else %}<span class="metric-unit"> {{ metric_name }}</span>{% endif %}</span></td>
+                    <td data-label="ESO Logs">{% if player.player_url %}{{ m.ext_link(player.player_url, 'View', '', label='View ' ~ (player.display_handle() or player.character_name or 'player') ~ ' on ESO Logs') }}{% else %}<span class="muted">—</span>{% endif %}</td>
+                </tr>
+                {%- endfor %}
+            </tbody>
+        </table>
+    </div>
+    {%- if others|length != other_entries|length %}
+    <p class="players-note">Best entry per player; these players have {{ other_entries|length }} entries in total.</p>
+    {%- endif %}
+</section>
+{%- endif %}
 {% endblock %}

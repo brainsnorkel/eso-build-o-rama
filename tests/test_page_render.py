@@ -48,6 +48,7 @@ from src.eso_build_o_rama.data_store import DataStore  # noqa: E402
 from src.eso_build_o_rama.models import CommonBuild, PlayerBuild  # noqa: E402
 from src.eso_build_o_rama.page_generator import PageGenerator  # noqa: E402
 from deployment_check import DeploymentChecker  # noqa: E402
+from predeploy_guard import main as predeploy_guard  # noqa: E402
 
 FIXTURE = ROOT / "tests" / "fixtures" / "u51_sample_builds.json"
 ARCHIVES = ("u48", "u49", "u50")
@@ -974,6 +975,37 @@ def test_check_3_fails_when_most_of_a_trials_pages_have_no_mundus(fixture_render
         assert not broken
     else:
         assert len(broken) == 1 and f"Mundus is Unknown on {unknown} of {total} build pages" in broken[0], broken
+
+
+def test_predeploy_guard_on_a_real_render_with_the_real_root_router(fixture_render, tmp_path):
+    """The workflow's last check before publishing, on real generator output and
+    the real router page: it passes as rendered, and fails when a build page did
+    not render or the root page was not regenerated (the committed one)."""
+    project = tmp_path / "project"
+    (project / "data").mkdir(parents=True)
+    config = json.loads((ROOT / "data" / "update_config.json").read_text(encoding="utf-8"))
+    config["active_update"] = "u51"   # the fixture renders u51, whatever is active today
+    config_path = project / "data" / "update_config.json"
+    config_path.write_text(json.dumps(config), encoding="utf-8")
+
+    out = tmp_path / "output"
+    shutil.copytree(fixture_render.out, out / "u51")
+    pg = PageGenerator(template_dir=str(ROOT / "templates"), output_dir=str(out / "u51"),
+                       update_prefix="u51", update_label="Update 51", write_cards=False)
+    pg.project_root = project
+    pg.generate_router_page("1.0.0")
+    args = [str(out), "--config", str(config_path), "--current-prefix", "u51"]
+    assert predeploy_guard(args) == 0
+
+    committed_root = (ROOT / "output" / "index.html")
+    if committed_root.is_file() and "u51/index.html" not in committed_root.read_text(encoding="utf-8"):
+        shutil.copy2(committed_root, out / "index.html")   # root pages not regenerated
+        assert predeploy_guard(args) == 1
+        pg.generate_router_page("1.0.0")
+        assert predeploy_guard(args) == 0
+
+    (out / "u51" / sorted(fixture_render.build_pages)[0]).unlink()   # a page that failed to render
+    assert predeploy_guard(args) == 1
 
 
 # --- social cards (bead nww.14) ------------------------------------------------

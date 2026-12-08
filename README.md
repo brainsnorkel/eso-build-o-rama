@@ -416,13 +416,14 @@ There is no push trigger: a push or merge to main deploys nothing until the next
 4. Download existing builds.json from live site
 5. Run scan for determined trial
 6. Copy static assets
-7. Upload artifact to GitHub Pages
-8. Deploy
+7. Check the site before deploy (`scripts/predeploy_guard.py`): the root redirect and the generated update must be complete, or nothing is deployed
+8. Upload artifact to GitHub Pages
+9. Deploy
 
 ### Branch Protection
 
 Develop branch is prevented from deploying:
-- Workflow triggers only on main branch
+- The workflow runs only on main (hourly cron and manual dispatch; no push trigger)
 - Code checks for develop branch in GitHub Actions environment
 - Exits with error if develop detected in CI/CD
 

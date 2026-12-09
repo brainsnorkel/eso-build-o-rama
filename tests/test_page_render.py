@@ -783,9 +783,12 @@ def test_build_finder_lists_the_mythic(rendered):
 
 
 # Mythic shares the one-player rule leaves out: builds whose model wears a
-# mythic and that only one player used, counted over every stored build.
-# The build pages on disk give the same numbers, and so does final_rule.py
-# ("mythic shares suppressed"). A change to output/uNN/builds.json moves them.
+# mythic and that only one player used, counted over every stored build, as
+# final_rule.py counts them ("mythic shares suppressed"). A change to
+# output/uNN/builds.json moves them. The test also reads each such build's
+# own page. Three of them, tank builds in u49 and u50, share their page's
+# filename with a DPS build (bead 58f) and are written after it, so the page
+# on disk is theirs; if that order flips, the test names the page it lost.
 ONE_PLAYER_MYTHIC_SHARES = {"fixture": 0, "u48": 59, "u49": 73, "u50": 73}
 
 
@@ -796,22 +799,23 @@ def _one_player(build: CommonBuild) -> bool:
 
 
 def test_one_player_builds_show_no_mythic_share(rendered):
-    """The one-player rule: the mythic is listed with no "worn by 1 of 1"."""
+    """The one-player rule: the mythic is listed with no "worn by 1 of 1", in
+    the share and on the build's own page."""
     r = rendered
-    share_of = r.f("mythic_share")
+    share_of, href_of = r.f("mythic_share"), r.f("build_href")
     problems = []
     suppressed = 0
     for b in r.builds:
         share = share_of(b)
-        if share is not None and _one_player(b):
-            suppressed += 1
-            if share["worn_by"] is not None or share["total"] is not None:
-                problems.append(f"{r.f('build_href')(b)}: one-player build has a share {share}")
-    pages = 0
-    for filename, b in sorted(r.build_pages.items()):
-        if share_of(b) is None or not _one_player(b):
+        if share is None or not _one_player(b):
             continue
-        pages += 1
+        suppressed += 1
+        filename = href_of(b)
+        if share["worn_by"] is not None or share["total"] is not None:
+            problems.append(f"{filename}: one-player build has a share {share}")
+        if r.build_pages.get(filename) is not b:
+            problems.append(f"{filename}: the page on disk is a later build's with the same filename (bead 58f)")
+            continue
         sets = [box for box in r.soup(filename).select("div.info-box")
                 if _text(box.find("div", class_="label")) == "Sets"]
         if len(sets) != 1:
@@ -819,7 +823,7 @@ def test_one_player_builds_show_no_mythic_share(rendered):
             continue
         problems += _mythic_problems(r, sets[0], b, f"{filename} Sets", share_visible=True)
     assert not problems, _report(problems)
-    assert suppressed == pages == ONE_PLAYER_MYTHIC_SHARES[r.name]
+    assert suppressed == ONE_PLAYER_MYTHIC_SHARES[r.name]
 
 
 def test_deployment_check_selectors_still_match(rendered):

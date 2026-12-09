@@ -22,6 +22,7 @@ from .models import (
     countable_players,
     distinct_player_count,
     normalize_class_name,
+    share_total,
 )
 from .build_analyzer import BuildAnalyzer
 from .csv_exporter import CSVExporter
@@ -1402,9 +1403,9 @@ Disallow: /cache/
     @staticmethod
     def _player_count(build: CommonBuild) -> int:
         """Players as the build page's meta line counts them: different players
-        (distinct_player_count, the M of the mythic share) when the stored list
-        is whole, else build.count. A Top Builds build counts each player once
-        across its bosses (unique_players)."""
+        (distinct_player_count, so a share's M from share_total is the same
+        number) when the stored list is whole, else build.count. A Top Builds
+        build counts each player once across its bosses (unique_players)."""
         if getattr(build, "is_aggregated", False) and getattr(build, "unique_players", 0):
             return int(build.unique_players)
         players = distinct_player_count(build)
@@ -1777,13 +1778,13 @@ Disallow: /cache/
 
         Counts players, not entries (a player with several entries counts once,
         as wearing it if any entry does): worn_by of total, where total is
-        distinct_player_count(build), the same number _player_count gives.
-        Both are None when there is no complete player list to count (an
-        aggregated build, an empty all_players, or one shorter than
-        build.count), so templates show the mythic without a "Worn by" count
-        rather than a total that disagrees with the page's. They are also None
-        when fewer than 2 different players used the build (the one-player
-        rule): "worn by 1 of 1" would only say that the model wears it.
+        share_total(build), the same number _player_count gives. Both are None
+        when share_total is: when there is no complete player list to count
+        (an empty all_players, or one shorter than build.count), so templates
+        show the mythic without a "Worn by" count rather than a total that
+        disagrees with the page's; for an aggregated build; and when fewer
+        than 2 different players used the build (the one-player rule), since
+        "worn by 1 of 1" would only say that the model wears it.
         """
         if self._is_missing(build):
             return None
@@ -1792,8 +1793,8 @@ Disallow: /cache/
         if not found:
             return None
         name, table_name = found
-        total = distinct_player_count(build)
-        if total is None or total < 2 or getattr(build, "is_aggregated", False):
+        total = share_total(build)
+        if total is None:
             return {"name": name, "worn_by": None, "total": None}
         wearers = set()
         for player in countable_players(build):

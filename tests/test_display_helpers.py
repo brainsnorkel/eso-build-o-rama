@@ -29,6 +29,7 @@ from src.eso_build_o_rama.models import (  # noqa: E402
     GearPiece,
     PlayerBuild,
     distinct_player_count,
+    share_total,
 )
 from src.eso_build_o_rama.page_generator import PageGenerator  # noqa: E402
 
@@ -532,25 +533,43 @@ def test_distinct_player_count():
     assert distinct_player_count(whole) == PageGenerator._player_count(whole) == 2
 
 
-def test_distinct_player_count_never_raises(caplog):
-    """Trial pages render without a try, so a list the counter cannot read
-    counts as no list, logged as an error; no list at all is not an error."""
+def test_share_total():
+    """The one-player rule in one place: a share's M is the build's different
+    players when there are 2 or more and the build is not aggregated, else
+    None. The tables still count a one-player build's player."""
+    a = make_player(player_name="@a")
+    a_alt = make_player(player_name="@a", character_name="Alt")
+    b = make_player(player_name="@b")
+    assert share_total(CommonBuild(all_players=[a, a_alt, b])) == 2
+    one = CommonBuild(all_players=[a, a_alt])                     # one player, two entries
+    assert share_total(one) is None and PageGenerator._player_count(one) == 1
+    assert share_total(CommonBuild(all_players=[a])) is None
+    assert share_total(CommonBuild(all_players=[a, b], count=5)) is None    # cannot be counted
+    assert share_total(CommonBuild(all_players=[a, b], is_aggregated=True)) is None
+    assert share_total(CommonBuild()) is None
+
+
+def test_player_counters_never_raise(caplog):
+    """Trial pages render without a try, so neither counter raises: a list it
+    cannot read (or a count that is not a number) counts as no list, logged
+    as an error; no list at all is not an error."""
     unreadable = [
         CommonBuild(build_slug="dict-entry", all_players=[{"player_name": "@a"}]),
         CommonBuild(build_slug="none-entry", all_players=[make_player(), None]),
         CommonBuild(build_slug="odd-count", all_players=[make_player()], count="many"),
         Environment().undefined(name="build"),
     ]
-    for build in unreadable:
-        caplog.clear()
-        with caplog.at_level(logging.ERROR):
-            assert distinct_player_count(build) is None
-        assert [rec.levelno for rec in caplog.records] == [logging.ERROR], build
-    for build in (None, object(), CommonBuild()):
-        caplog.clear()
-        with caplog.at_level(logging.ERROR):
-            assert distinct_player_count(build) is None
-        assert not caplog.records, build
+    for counter in (distinct_player_count, share_total):
+        for build in unreadable:
+            caplog.clear()
+            with caplog.at_level(logging.ERROR):
+                assert counter(build) is None
+            assert [rec.levelno for rec in caplog.records] == [logging.ERROR], (counter.__name__, build)
+        for build in (None, object(), CommonBuild()):
+            caplog.clear()
+            with caplog.at_level(logging.ERROR):
+                assert counter(build) is None
+            assert not caplog.records, (counter.__name__, build)
 
 
 

@@ -304,12 +304,9 @@ def distinct_player_count(build) -> Optional[int]:
     whole list to count (an empty list, or one whose length is not
     build.count).
 
-    It is the player count of the tables and cards
-    (PageGenerator._player_count) and the M of a "worn by N of M" share.
-    The one-player rule: a share shows its counts only when M is 2 or more,
-    since "worn by 1 of 1" says nothing about the build. The mythic share
-    applies the rule through this counter, and the complete 2-piece set
-    lines are to reuse it, so both shares follow one rule.
+    It is a per-boss build's player count when the list is whole
+    (PageGenerator._player_count falls back to build.count, and Top Builds
+    builds use unique_players), and share_total takes a share's M from it.
 
     Never raises, because trial pages render without a try: a list it
     cannot read is logged as an error and counted as no list (None)."""
@@ -320,6 +317,21 @@ def distinct_player_count(build) -> Optional[int]:
         logger.error(f"Cannot count the players of {name!r}: {e!r}")
         return None
     return len(keys) or None
+
+
+def share_total(build) -> Optional[int]:
+    """The M of a "worn by N of M" share: distinct_player_count(build), or
+    None when the share shows no counts. That is when the list cannot be
+    counted, when the build is aggregated (Top Builds), and, by the
+    one-player rule, when fewer than 2 different players used the build,
+    since "worn by 1 of 1" says nothing about it. Every share takes its M
+    from here (the mythic share now, the complete 2-piece set lines next),
+    so all of them follow one rule. Like distinct_player_count, it does not
+    raise on a list it cannot read."""
+    total = distinct_player_count(build)
+    if total is None or total < 2 or getattr(build, "is_aggregated", False):
+        return None
+    return total
 
 
 @dataclass

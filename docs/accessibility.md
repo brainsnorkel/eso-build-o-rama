@@ -57,8 +57,11 @@ current templates (after the 2026 UI refresh) do. Shared markup lives in
   - The build page names the lines in a note, e.g. "Living Death was not slotted on
     the bars; it is assumed from the player's class and shown dotted."
 - **Mythic share**: in tables, "worn by N of M players" is sr-only text plus a
-  `title`. On the build page it is visible text. The mythic itself has a visible
-  "Mythic" tag, so colour is not the only cue.
+  `title`. On the build page it is the same `title` plus visible text. The
+  mythic itself has a visible "Mythic" tag, so colour is not the only cue.
+  - A build with one player has no share in any form, since "worn by 1 of 1"
+    tells a reader nothing. `test_text_guards_on_every_page` fails if "worn by
+    1 of 1" reaches visible, `title` or sr-only text.
 - **Home tiles**: each tile is one link, named by its h3 (`aria-labelledby`) and
   described by its timestamp and body (`aria-describedby`).
 - **Build Finder**: the selects have `<label>`s, and the result count is

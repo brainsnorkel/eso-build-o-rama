@@ -35,6 +35,7 @@ import sys
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Dict, List
 
 import pytest
@@ -68,15 +69,23 @@ GEAR_SLOT_LABELS = {
     "backup_main_hand": "Back bar main hand", "backup_off_hand": "Back bar off hand",
 }
 
+# A share counted over one player (the one-player rule removes it), in any of
+# its forms in raw HTML: visible ("worn&nbsp;by 1&nbsp;of&nbsp;1"), title and
+# sr-only text ("Worn by 1 of 1 player").
+ONE_PLAYER_SHARE = re.compile(
+    r"[Ww]orn(?:&nbsp;|\s|\xa0)+by(?:&nbsp;|\s|\xa0)+1(?:&nbsp;|\s|\xa0)+of(?:&nbsp;|\s|\xa0)+1(?!\d)"
+)
+
 # Text that must never reach a page: an anonymous handle, the old false
 # "Showing top 10" note, the dropped Trial & Boss box, an unknown mythic count,
-# and the old "(1 pieces)" plural.
+# the old "(1 pieces)" plural, and a one-player share.
 FORBIDDEN_TEXT = [
     (re.compile(r"@nil\b", re.IGNORECASE), "'@nil' handle"),
     (re.compile(r"Showing top 10"), "'Showing top 10' note"),
     (re.compile(r"Trial (?:&amp;|&) Boss"), "'Trial & Boss' box"),
     (re.compile(r"Worn by None|None of None"), "unknown mythic count"),
     (re.compile(r"\b1 pieces\b"), "'1 pieces'"),
+    (ONE_PLAYER_SHARE, "one-player share 'worn by 1 of 1'"),
 ]
 TD_RE = re.compile(r"<td\b[^>]*>")
 NEW_TAB_LINK_RE = re.compile(r'<a\b([^>]*\btarget="_blank"[^>]*)>(.*?)</a>', re.DOTALL)
@@ -270,8 +279,11 @@ def _mythic_problems(r: Rendered, scope, build: CommonBuild, where: str,
                      share_visible: bool = False) -> List[str]:
     """The best player's mythic is listed (tagged) iff mythic_share is not None.
 
-    The share ("worn by N of M") is a title plus sr-only text, or visible text on
-    the build page (share_visible); aggregated builds (no player list) have none.
+    The share ("worn by N of M") is shown iff its total is not None: a title
+    plus sr-only text, or visible text on the build page (share_visible).
+    Aggregated builds, player lists that cannot be counted and one-player
+    builds have none. A total is never 1 (the one-player rule), so the share
+    always reads "players".
     """
     problems = []
     share = r.f("mythic_share")(build)
@@ -298,9 +310,8 @@ def _mythic_problems(r: Rendered, scope, build: CommonBuild, where: str,
     title = (link.get("title") or "") if link is not None else ""
     shown = _text(item.select_one(".mythic-share"))
     hidden = _text(item.select_one(":scope > .sr-only"))
-    if build.all_players and not getattr(build, "is_aggregated", False):
-        players = "player" if share["total"] == 1 else "players"
-        expected = f"Worn by {share['worn_by']} of {share['total']} {players}"
+    if share["total"] is not None:
+        expected = f"Worn by {share['worn_by']} of {share['total']} players"
         if title != expected:
             problems.append(f"{where}: mythic title {title!r} != {expected!r}")
         if share_visible:
@@ -308,11 +319,11 @@ def _mythic_problems(r: Rendered, scope, build: CommonBuild, where: str,
             if shown != want or hidden:
                 problems.append(f"{where}: visible share {shown!r} (sr-only {hidden!r}) != {want!r}")
         else:
-            want = f"(worn by {share['worn_by']} of {share['total']} {players})"
+            want = f"(worn by {share['worn_by']} of {share['total']} players)"
             if hidden != want or shown:
                 problems.append(f"{where}: sr-only share {hidden!r} (visible {shown!r}) != {want!r}")
     elif title or shown or hidden:
-        problems.append(f"{where}: share shown for a build without players: {title!r} {shown!r} {hidden!r}")
+        problems.append(f"{where}: share shown without counts: {title!r} {shown!r} {hidden!r}")
     return problems
 
 
@@ -772,6 +783,50 @@ def test_build_finder_lists_the_mythic(rendered):
     assert not problems, _report(problems)
 
 
+# Mythic shares the one-player rule leaves out: builds whose model wears a
+# mythic and that only one player used, counted over every stored build, as
+# final_rule.py counts them ("mythic shares suppressed"). A change to
+# output/uNN/builds.json moves them. The test also reads each such build's
+# own page. Three of them, tank builds in u49 and u50, share their page's
+# filename with a DPS build (bead 58f) and are written after it, so the page
+# on disk is theirs; if that order flips, the test names the page it lost.
+ONE_PLAYER_MYTHIC_SHARES = {"fixture": 0, "u48": 59, "u49": 73, "u50": 73}
+
+
+def _one_player(build: CommonBuild) -> bool:
+    """A whole stored player list with one different player in it."""
+    players = build.all_players or []
+    return bool(players) and build.count == len(players) and len({_player_key(p) for p in players}) == 1
+
+
+def test_one_player_builds_show_no_mythic_share(rendered):
+    """The one-player rule: the mythic is listed with no "worn by 1 of 1", in
+    the share and on the build's own page."""
+    r = rendered
+    share_of, href_of = r.f("mythic_share"), r.f("build_href")
+    problems = []
+    suppressed = 0
+    for b in r.builds:
+        share = share_of(b)
+        if share is None or not _one_player(b):
+            continue
+        suppressed += 1
+        filename = href_of(b)
+        if share["worn_by"] is not None or share["total"] is not None:
+            problems.append(f"{filename}: one-player build has a share {share}")
+        if r.build_pages.get(filename) is not b:
+            problems.append(f"{filename}: the page on disk is a later build's with the same filename (bead 58f)")
+            continue
+        sets = [box for box in r.soup(filename).select("div.info-box")
+                if _text(box.find("div", class_="label")) == "Sets"]
+        if len(sets) != 1:
+            problems.append(f"{filename}: {len(sets)} Sets facts")
+            continue
+        problems += _mythic_problems(r, sets[0], b, f"{filename} Sets", share_visible=True)
+    assert not problems, _report(problems)
+    assert suppressed == ONE_PLAYER_MYTHIC_SHARES[r.name]
+
+
 def test_deployment_check_selectors_still_match(rendered):
     """C0, C2, C3 and C4 pass; an Unknown mundus (data) is only a warning in C3."""
     out = str(rendered.out)
@@ -902,6 +957,43 @@ def test_assumed_line_with_two_names(fixture_render, tmp_path):
     line = box.find("div", class_="detail-assumed")
     assert _text(line) == "Assumed: Soldier of Apocrypha, Curative Runeforms"
     assert [str(n) for n in line.contents if isinstance(n, str)] == ["Assumed: ", ", "]
+
+
+def test_one_player_build_shows_no_share_anywhere(fixture_render, tmp_path):
+    """No fixture build has one player, so one is made from a build whose
+    mythic share counts 3 players, by keeping only its model player. The
+    mythic is still listed and tagged, but no share shows on the build page,
+    the trial table, the Build Finder or the card."""
+    r = fixture_render
+    original = next(b for b in r.builds if (r.f("mythic_share")(b) or {}).get("total") == 3)
+    build = copy.copy(original)
+    build.all_players = [original.best_player]
+    build.count = build.report_count = 1
+    pg = _OfflinePageGenerator(template_dir=str(ROOT / "templates"), output_dir=str(tmp_path),
+                               update_prefix="u51", update_label="")
+    pg.is_develop = False
+    share = pg.env.filters["mythic_share"](build)
+    assert share == {"name": r.f("mythic_share")(original)["name"], "worn_by": None, "total": None}
+
+    surfaces = [
+        ("build page", pg.generate_build_page(build, "unknown"), "div.info-box.info-sets", True),
+        ("trial table", pg.generate_trial_page(build.trial_name, {build.boss_name: [build]}),
+         'td[data-label="Signature sets"]', False),
+        ("Build Finder", pg.generate_build_finder_page([build]), 'td[data-label="Signature Sets"]', False),
+    ]
+    filters = SimpleNamespace(f=lambda name: pg.env.filters[name])  # all _mythic_problems reads
+    for where, path, selector, share_visible in surfaces:
+        html = Path(path).read_text(encoding="utf-8")
+        assert not ONE_PLAYER_SHARE.search(html), where
+        scopes = BeautifulSoup(html, "html.parser").select(selector)
+        assert len(scopes) == 1, (where, len(scopes))
+        assert _mythic_problems(filters, scopes[0], build, where, share_visible) == []
+
+    card = pg._build_card(build, aggregated=False)
+    assert card["mythic"] == {"name": share["name"], "worn_by": None, "total": None}
+    stem = Path(PageGenerator.build_page_filename(build)).stem
+    assert pg._cards_used[stem] == pg._card_name(stem, card)  # that card was drawn, not the site card
+    assert (tmp_path / pg.CARD_DIR / pg._cards_used[stem]).is_file()
 
 
 def test_fixture_home_tiles(fixture_render):

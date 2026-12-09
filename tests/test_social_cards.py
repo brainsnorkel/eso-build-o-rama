@@ -74,11 +74,12 @@ EMPTY = [{"kind": k} for k in sc.RENDERERS] + [
 ]
 MASTERIES = ["Above and Beyond", "An Eye for Exploitation"]
 # a real Ossein Cage card whose two-line title, at its largest size, left the
-# masteries line 2px short of room
+# masteries line 2px short of room; one player used the build, so its mythic
+# has no "worn by" (the one-player rule)
 TANK = dict(BUILD, lines=[{"name": "Daedric Summoning"}, {"name": "Dark Magic"}, {"name": "Storm Calling"}],
             role="Tank", class_text="Sorcerer", where="Ossein Cage › Blood Drinker Thisa",
             sets=["Perfected Lucent Echoes", "Turning Tide"],
-            mythic={"name": "Cryptcanon Vestments", "worn_by": 1, "total": 1},
+            mythic={"name": "Cryptcanon Vestments", "worn_by": None, "total": None},
             metric="60", metric_unit="CPM", player="@MasteredTank", players=1, reports=2,
             masteries=["Calculated Defense", "Sphere of Influence"], art=[str(ART / "ossein_cage.png")])
 CARDS = [BUILD, LONG_BUILD, AGGREGATED, TRIAL] + SITE + EMPTY + [

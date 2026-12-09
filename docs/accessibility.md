@@ -63,7 +63,8 @@ current templates (after the 2026 UI refresh) do. Shared markup lives in
   - The build page Sets fact also lists the model player's complete 2-piece sets,
     each with a visible "Monster", "Arena" or "2-piece" tag and visible "worn by N
     of M" (no `title`). When a line names a rival set ("· 13 wear Merciless
-    Charge"), the "·" is `aria-hidden` and sr-only text puts a ";" in its place,
+    Charge"), the "·" is `aria-hidden` and sr-only text puts a ";" and a no-break
+    space in its place (Chromium's text runs drop the ordinary space after it),
     so a screen reader reads "worn by 8 of 22; 13 wear Merciless Charge". The
     rival is plain text, so each line has one link and one tab stop.
   - A player counts for each set they wore: one who wore both the model's set and

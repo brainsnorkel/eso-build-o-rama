@@ -170,10 +170,11 @@ title. Contrast ratios for every pair are in `color_contrast_verification.md`.
     wear Merciless Charge". The rival is plain text, so a line has one link. A
     player who wore both sets counts for each, so N + K can exceed M.
   - No-break spaces join "worn by" and "N of M ·", so no line starts with the
-    "·". The note "K wear <set>" is an inline-block (`.set-share-note`): it moves
-    to the next line whole, since a rival's name (or half of it) at the start of
-    a line reads as one more set, and wraps inside itself only when wider than
-    the line. The line wraps at its other spaces.
+    "·". The note "K wear <set>" is an inline-block (`.set-share-note`) that
+    keeps its own no-break space in "K wear": it moves to the next line whole,
+    since a rival's name (or half of it) at the start of a line reads as one more
+    set, and wraps inside itself only when wider than the line, never between K
+    and "wear". The line wraps at its other spaces.
 - **Player** (`m.player_cell`): `.player-handle` (600, `--text`) above
   `.player-char` (0.8125rem, muted). An anonymous player ('nil' or empty handle)
   shows only the character name, in the handle style.

@@ -95,17 +95,21 @@
 {#- A complete 2-piece set of the model player (item: one entry of the
     two_piece_share filter): the set link, then &nbsp; and a muted tag (Monster,
     Arena or 2-piece). No piece count. With share_visible and counts, visible
-    muted "worn by N of M" and, when the filter names a leader, "· K wear <set>":
-    the "·" is aria-hidden (sr-only ";" instead) and is joined to N of M by
-    &nbsp;, so no line starts with it; the note "K wear <set>" is one
-    span.set-share-note (inline-block), so it wraps as a unit and the rival's
-    name never starts a line, where it would read as one more set. The leader is
-    plain text, so the line has one link. Visible form only: a table surface
-    needs its own form. -#}
+    muted "worn by N of M" and, when the filter names a leader, "· K wear <set>".
+    The "·" is aria-hidden and joined to N of M by &nbsp;, so no line starts
+    with it; a screen reader gets the sr-only ";&nbsp;" instead (Chromium's
+    text runs drop the breaking space after it, which would give "22;13"). That
+    breaking space stays outside the note (inside, it would start the note's
+    line and vanish: "·13 wear"). The note "K&nbsp;wear <set>" is one
+    span.set-share-note (inline-block): it moves to the next line whole, since
+    a rival's name at the start of a line reads as one more set, and wraps
+    inside itself only when it is wider than the line. The leader is plain
+    text, so the line has one link. Visible form only: a table surface needs
+    its own form. -#}
 {% macro two_piece_set(item, share_visible=False) -%}
 {{ set_link(item.name) }}&nbsp;<span class="tag-2pc">{{ item.kind }}</span>
 {%- if share_visible and item.worn_by is not none and item.total is not none %} <span class="set-share">worn&nbsp;by {{ item.worn_by }}&nbsp;of&nbsp;{{ item.total }}
-{%- if item.leader_name %}<span aria-hidden="true">&nbsp;·</span><span class="sr-only">;</span> <span class="set-share-note">{{ item.leader_worn_by }}&nbsp;wear {{ item.leader_name }}</span>{% endif -%}
+{%- if item.leader_name %}<span aria-hidden="true">&nbsp;·</span><span class="sr-only">;&nbsp;</span> <span class="set-share-note">{{ item.leader_worn_by }}&nbsp;wear {{ item.leader_name }}</span>{% endif -%}
 </span>
 {%- endif -%}
 {%- endmacro %}

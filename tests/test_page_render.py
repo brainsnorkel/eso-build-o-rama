@@ -352,6 +352,23 @@ def _spoken(tag) -> str:
     return " ".join(tag.get_text().split())
 
 
+def _raw_parts(tag) -> List[tuple]:
+    """The tag's direct children as (part, text), text exactly as written: part
+    is "text" for a text node, else the element's class, "aria-hidden" for an
+    aria-hidden element without a class, or the tag name. Unlike _text, it tells
+    a no-break space from a breaking one, and a space inside a span from one
+    beside it."""
+    parts = []
+    for node in tag.children:
+        if isinstance(node, str):
+            parts.append(("text", str(node)))
+        elif node.get("class"):
+            parts.append((" ".join(node["class"]), node.get_text()))
+        else:
+            parts.append(("aria-hidden" if node.get("aria-hidden") == "true" else node.name, node.get_text()))
+    return parts
+
+
 def _two_piece_problems(r: Rendered, scope, build: CommonBuild, where: str) -> List[str]:
     """The model player's complete 2-piece sets (two_piece_share): one
     li.set-2pc-item each, in the filter's order, after every other set. Each has
@@ -359,8 +376,10 @@ def _two_piece_problems(r: Rendered, scope, build: CommonBuild, where: str) -> L
     the kind tag and no piece count. When the filter has counts, a visible
     "worn by N of M" follows, then "· K wear <set>" when it names a leader: the
     "·" is aria-hidden and a screen reader gets "; K wear <set>", and "K wear
-    <set>" is one span.set-share-note, so it wraps as a unit. Without counts
-    (one player, a list that cannot be counted) there is no share in any form.
+    <set>" is one span.set-share-note, which moves to the next line whole. The
+    share's spaces are checked as written (no-break or breaking, inside or
+    beside a span), which _text cannot see. Without counts (one player, a list
+    that cannot be counted) there is no share in any form.
     """
     expected = r.f("two_piece_share")(build)
     items = scope.select("li.set-2pc-item")
@@ -403,9 +422,24 @@ def _two_piece_problems(r: Rendered, scope, build: CommonBuild, where: str) -> L
         aria_hidden = [_text(h) for h in li.select('[aria-hidden="true"]')]
         if aria_hidden != hidden:
             problems.append(f"{where}: {name} aria-hidden parts {aria_hidden} != {hidden}")
-        if share and len(li.select("span.set-share")) != 1:
+        shares = li.select("span.set-share")
+        if share and len(shares) != 1:
             problems.append(f"{where}: {name} share is not one span.set-share")
-        # The rival's name never starts a line on its own (it would read as one more set)
+        elif share:
+            # Spaces as written: no-break spaces join "worn by", "N of M" and the
+            # "·" (no line starts with it). The sr-only ";" ends in one, since
+            # Chromium's text runs drop the breaking space after it ("22;13 wear").
+            # That breaking space sits beside the note: inside, it would start the
+            # note's line and vanish ("·13 wear"). The note is "K&nbsp;wear <set>".
+            want_parts = [("text", f"worn\xa0by {want['worn_by']}\xa0of\xa0{want['total']}")]
+            if hidden:
+                want_parts += [("aria-hidden", "\xa0·"), ("sr-only", ";\xa0"), ("text", " "),
+                               ("set-share-note", f"{want['leader_worn_by']}\xa0wear {want['leader_name']}")]
+            if _raw_parts(shares[0]) != want_parts:
+                problems.append(f"{where}: {name} share parts {_raw_parts(shares[0])} != {want_parts}")
+        # "K wear <set>" is one span.set-share-note, an inline-block: it moves to
+        # the next line whole, since a rival's name at the start of a line reads
+        # as one more set, and wraps inside itself only when wider than the line.
         notes = [_text(note) for note in li.select("span.set-share > span.set-share-note")]
         want_notes = [f"{want['leader_worn_by']} wear {want['leader_name']}"] if hidden else []
         if notes != want_notes or len(li.select(".set-share-note")) != len(want_notes):

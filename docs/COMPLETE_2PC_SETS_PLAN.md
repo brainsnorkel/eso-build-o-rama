@@ -191,8 +191,8 @@ PR 2 (`c8e`) adds these lines. Until it merges, build pages show no 2pc line.
 
 ### 4.3 Leader note ("· K wear X") (PR 2)
 
-- A rival is a set the model does not wear. The line's group is: monster; weapon complete on the same bars;
-  otherwise the family.
+- A rival is a set the model's own entry does not wear. The line's group is: monster; weapon complete on the same
+  bars; otherwise the family.
 - **Gate.** A rival's gating count is the number of players other than the model who have an entry in the
   model's role that wears the rival complete in the line's group. Rivals are ranked by that count, and ties
   between rivals go to the alphabetically first name. The note appears only when the top rival's gating count

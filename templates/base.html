@@ -662,9 +662,9 @@
         }
 
         /* "worn by N of M" (and a 2-piece "· K wear <set>") in the build page Sets
-           fact. No-break spaces join "worn by" and "N of M ·"; it wraps at the
-           other spaces, so large text in a narrow Sets box never pushes the
-           page sideways. */
+           fact. No-break spaces join "worn by", "N of M ·" and "K wear"; it wraps
+           at the other spaces, so large text in a narrow Sets box never pushes
+           the page sideways. */
         .mythic-share,
         .set-share {
             font-size: 0.8125rem;
@@ -672,7 +672,9 @@
             color: var(--text-muted);
         }
 
-        /* "K wear <set>" wraps as a unit: no line starts with the set */
+        /* "K wear <set>" moves to the next line whole, since a rival's name at the
+           start of a line reads as one more set; it wraps inside itself only when
+           it is wider than the line */
         .set-share-note {
             display: inline-block;
         }

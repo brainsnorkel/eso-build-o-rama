@@ -325,9 +325,9 @@ def share_total(build) -> Optional[int]:
     counted, when the build is aggregated (Top Builds), and, by the
     one-player rule, when fewer than 2 different players used the build,
     since "worn by 1 of 1" says nothing about it. Every share takes its M
-    from here (the mythic share now, the complete 2-piece set lines next),
-    so all of them follow one rule. Like distinct_player_count, it does not
-    raise on a list it cannot read."""
+    from here (the mythic share and the build page's complete 2-piece set
+    lines), so all of them follow one rule. Like distinct_player_count, it
+    does not raise on a list it cannot read."""
     total = distinct_player_count(build)
     if total is None or total < 2 or getattr(build, "is_aggregated", False):
         return None

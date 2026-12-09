@@ -92,13 +92,30 @@
 {%- if known %}{% if share_visible %} <span class="mythic-share">worn&nbsp;by {{ worn_by }}&nbsp;of&nbsp;{{ total }}</span>{% else %}<span class="sr-only"> (worn by {{ worn_by }} of {{ total }} player{{ '' if total == 1 else 's' }})</span>{% endif %}{% endif -%}
 {%- endmacro %}
 
-{#- Signature sets, one per line, with the best player's mythic last.
+{#- A complete 2-piece set of the model player (item: one entry of the
+    two_piece_share filter): the set link, then &nbsp; and a muted tag (Monster,
+    Arena or 2-piece). No piece count. With share_visible and counts, visible
+    muted "worn by N of M" and, when the filter names a leader, "· K wear <set>":
+    the "·" is aria-hidden (sr-only ";" instead) and is joined to N of M by
+    &nbsp;, so no line starts with it; the leader is plain text, so the line has
+    one link. Visible form only: a table surface needs its own form. -#}
+{% macro two_piece_set(item, share_visible=False) -%}
+{{ set_link(item.name) }}&nbsp;<span class="tag-2pc">{{ item.kind }}</span>
+{%- if share_visible and item.worn_by is not none and item.total is not none %} <span class="set-share">worn&nbsp;by {{ item.worn_by }}&nbsp;of&nbsp;{{ item.total }}
+{%- if item.leader_name %}<span aria-hidden="true">&nbsp;·</span><span class="sr-only">;</span> {{ item.leader_worn_by }}&nbsp;wear {{ item.leader_name }}{% endif -%}
+</span>
+{%- endif -%}
+{%- endmacro %}
+
+{#- Signature sets, one per line, then the best player's mythic, then the model
+    player's complete 2-piece sets.
     share: the mythic_share filter result ({name, worn_by, total}) or None.
-    pieces: optional {set name: piece count}, shown muted after each set.
+    pieces: optional {set name: piece count}, shown muted after each signature set.
     share_visible: show "worn by N of M" as text instead of sr-only.
-    No sets and no mythic: "Various". -#}
-{% macro set_list(set_names, share=None, pieces=None, share_visible=False) -%}
-{%- if set_names or share -%}
+    two_piece: the two_piece_share filter result (a list, maybe empty) or None.
+    No sets, no mythic and no 2-piece set: "Various". -#}
+{% macro set_list(set_names, share=None, pieces=None, share_visible=False, two_piece=None) -%}
+{%- if set_names or share or two_piece -%}
 <ul class="set-list">
 {%- for set_name in set_names or [] %}
 <li>{{ set_link(set_name) }}{% set n = (pieces or {}).get(set_name) %}{% if n %} <span class="pieces">{{ n }} piece{{ '' if n == 1 else 's' }}</span>{% endif %}</li>
@@ -108,6 +125,9 @@
 {%- if share %}
 <li class="set-mythic-item">{{ mythic(share.name, share.worn_by, share.total, share_visible) }}</li>
 {%- endif %}
+{%- for item in two_piece or [] %}
+<li class="set-2pc-item">{{ two_piece_set(item, share_visible) }}</li>
+{%- endfor %}
 </ul>
 {%- else -%}
 <span class="muted">Various</span>

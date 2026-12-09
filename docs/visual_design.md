@@ -11,7 +11,8 @@ Where the styles live:
   component.
 - `{% block page_styles %}` in each page template: rules for that page only.
 - `templates/_macros.html`: shared markup (role icon, breadcrumb, build name, set
-  list, mythic, player cell, external link). Its styles are in `base.html`.
+  list, mythic, 2-piece set, player cell, external link). Its styles are in
+  `base.html`.
 - `templates/router.html` and `templates/updates_directory.html` are standalone
   pages that do not extend `base.html`. Each has its own copy of the tokens, so a
   change to `:root` in `base.html` has to be made there too.
@@ -38,12 +39,12 @@ Where the styles live:
 | `--surface` | `#ffffff` | Cards, tiles; the face of hovered header nav links |
 | `--surface-raised` | `#eef0f3` | Table headers, ability tiles, mobile row cards |
 | `--border` | `#dfe3e8` | Hairlines (cards, rows, sections) |
-| `--border-strong` | `#c8ced6` | Table header rule, tile divider |
+| `--border-strong` | `#c8ced6` | Table header rule, tile divider, 2-piece tag border |
 | `--control-border` | `#7b8390` | Buttons, selects, mobile action links |
 | `--row-hover` | `rgba(17,20,24,.035)` | Hovered table rows |
 | `--text-heading` | `#111418` | h1, h2, fact values, build names in tables |
 | `--text` | `#1f242c` | Body text, table cells, h3, nav links |
-| `--text-muted` | `#59616c` | Labels, table headers, meta lines, role icons, assumed lines |
+| `--text-muted` | `#59616c` | Labels, table headers, meta lines, role icons, assumed lines, 2-piece tags, "worn by" shares |
 | `--text-on-art` | `#3d444e` | The header subtitle, which sits on the banner art |
 | `--accent` | `#0d6f45` | Focus ring, skip link (white text), control hover border |
 | `--brand-bar` | `#11998e` (develop: `#f39c12`) | Header top rule; DEV badge on develop |
@@ -68,7 +69,8 @@ title. Contrast ratios for every pair are in `color_contrast_verification.md`.
 | Body | 1rem, line-height 1.5 | |
 | Tables | 0.9375rem | `.num`: tabular figures, no wrap |
 | Labels, `th`, meta lines | 0.8125rem / 600, muted | Sentence case, no letter-spacing |
-| Mythic tag | 0.75rem / 600 | |
+| Mythic and 2-piece tags | 0.75rem / 600 | |
+| "worn by" shares (build page Sets fact) | 0.8125rem / 400, muted | |
 
 ## Components
 
@@ -125,8 +127,9 @@ title. Contrast ratios for every pair are in `color_contrast_verification.md`.
     proved it) is bold, muted and dotted-underlined, with a `title` and sr-only
     "(assumed)".
   - Pages with assumed lines show a one-line muted legend under the intro.
-- **Set list** (`m.set_list`): `ul.set-list` with one set per line and the mythic
-  last. It shows "Various" when there are no sets.
+- **Set list** (`m.set_list`): `ul.set-list` with one set per line, then the
+  mythic, then (build page Sets fact only) the model player's complete 2-piece
+  sets. It shows "Various" when it has none of these.
 - **Mythic** (`m.mythic`): the set name in `--mythic`, then a non-breaking space and
   a visible `.tag-mythic` reading "Mythic" (1px `--mythic-border`, padding 0 5px,
   4px radius).
@@ -141,6 +144,31 @@ title. Contrast ratios for every pair are in `color_contrast_verification.md`.
     M is always 2 or more.
   - The mythic is found from the gear `set_id` (sets.json type "Mythic", falling
     back to a name match). Without game data, no mythic is shown.
+- **2-piece set** (`m.two_piece_set`, filter `two_piece_share`): per-boss build
+  pages list, in the Sets fact after the signature sets and the mythic, each
+  complete 2-piece set the model player wears (a monster set's head and
+  shoulders, an arena weapon pair, a two-hander counting as both), Monster first,
+  then Arena, then 2-piece, then by name. A set already listed as a signature set
+  is not repeated. Trial tables, Top Builds pages, the Build Finder, home tiles and
+  cards show none.
+  - The set name is an ordinary set link, then a non-breaking space and a
+    `.tag-2pc` reading "Monster", "Arena" or "2-piece". It is the Mythic tag's
+    size and shape in `--text-muted`, with a 1px `--border-strong` border: the
+    text is the cue, the border is decorative, and orange stays the mythic's. No
+    piece count.
+  - The share is visible muted text in `.set-share` (the `.mythic-share` style):
+    "worn by N of M", counted as the mythic's (each player once, a player counting
+    if any of their entries wears the set complete; M is 2 or more). One-player
+    builds and lists that cannot be counted show the line without a share.
+  - Leader note: when strictly more of the build's other players in the model's
+    role wear a rival set complete in the same slots (monster; weapons on the same
+    bars) than wear the model's, the share goes on "· K wear <set>", K counting
+    every other player of the build who wears it: "Crushing Wall Arena worn by 8
+    of 22 · 13 wear Merciless Charge". The rival is plain text, so a line has one
+    link; ties go to the alphabetically first name. A player who wore both sets
+    counts for each, so N + K can exceed M.
+  - No-break spaces join "worn by", "N of M ·" and "K wear", so no line starts
+    with the "·"; the line wraps at its other spaces.
 - **Player** (`m.player_cell`): `.player-handle` (600, `--text`) above
   `.player-char` (0.8125rem, muted). An anonymous player ('nil' or empty handle)
   shows only the character name, in the handle style.
@@ -178,6 +206,10 @@ title. Contrast ratios for every pair are in `color_contrast_verification.md`.
   - **Facts grid**: Model player, Class, Mundus and Sets. It keeps the
     `.info-box`/`.label`/`.value` classes. Two equal columns from 769px (four would
     squeeze handles until they break mid-word); four from 1024px, at 1 : 1 : 1 : 1.6.
+    At 768px and below, Sets (the longest fact) takes a row of its own
+    (`grid-column: 1 / -1`) under the other three. The cell beside Mundus (2
+    columns, phones) or after it (4 columns, about 690-768px) stays empty; facts
+    have no border or background, so it reads as space.
   - **Class fact**: the base class as the value, then detail lines:
     - The first is "+Line" for each borrowed line, "Pure class", "One line not
       detected" / "Two lines not detected" / "No class lines detected" (muted), or
@@ -233,7 +265,8 @@ Desktop is the default. The `min-width: 1024px` queries are for the artwork pane
     `--control-border` outline.
   - Other content links in cells and facts get 4px vertical padding, which gives
     targets of 24px or more.
-- **Grids**: ability tiles use 3 columns; facts use `minmax(140px, 1fr)`.
+- **Grids**: ability tiles use 3 columns; facts use `minmax(140px, 1fr)`, with the
+  build page's Sets fact across the whole row.
 
 ## Social cards
 

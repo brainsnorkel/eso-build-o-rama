@@ -619,7 +619,7 @@
             margin: var(--sp-1) 0 var(--sp-3);
         }
 
-        /* Set lists (macro: m.set_list); one set per line, the mythic last */
+        /* Set lists (macro: m.set_list); one set per line, then the mythic and 2-piece sets */
         .set-list {
             list-style: none;
         }
@@ -640,7 +640,8 @@
         }
 
         /* Inline, after an &nbsp;, so it never wraps away from the set name */
-        .tag-mythic {
+        .tag-mythic,
+        .tag-2pc {
             display: inline;
             margin-left: 2px;
             padding: 0 5px;
@@ -654,11 +655,18 @@
             vertical-align: 1px;
         }
 
-        /* "worn by N of M" after the Mythic tag (build page Sets fact). It may wrap
-           before "worn by" or after it ("worn by" and "N of M" are each joined by
-           no-break spaces), so large text in a narrow Sets box never pushes the
-           page sideways. */
-        .mythic-share {
+        /* Its text is the cue (the border is decorative); orange is the mythic's */
+        .tag-2pc {
+            border-color: var(--border-strong);
+            color: var(--text-muted);
+        }
+
+        /* "worn by N of M" (and a 2-piece "· K wear <set>") in the build page Sets
+           fact. No-break spaces join "worn by", "N of M ·" and "K wear"; it wraps
+           at the other spaces, so large text in a narrow Sets box never pushes
+           the page sideways. */
+        .mythic-share,
+        .set-share {
             font-size: 0.8125rem;
             font-weight: 400;
             color: var(--text-muted);

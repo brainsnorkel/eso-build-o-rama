@@ -3,10 +3,11 @@ Display helpers for the UI refresh (beads eso-build-o-rama-nww.2).
 
 Covers the Python side of the shared template interface:
 PlayerBuild.display_handle, CommonBuild.get_class_summary, GameData.mythic_name,
-and the Jinja filters mythic_set, mythic_share, slot_label, boss_anchor and
-build_href registered by PageGenerator.
+and the Jinja filters mythic_set, mythic_share, two_piece_share, slot_label,
+boss_anchor and build_href registered by PageGenerator.
 """
 
+import contextlib
 import copy
 import json
 import logging
@@ -61,12 +62,27 @@ TRIAL_HTML_BUILD_HREF = (
 )
 
 MYTHIC_ID = 501  # Thrassian Stranglers
+# Complete 2-piece sets, with their u51 ids and catalogue fields.
+MERCILESS, CRUSHING, GRAND_REJUV, SYMPHONY, NAZARAY, OZEZAN, TARCYR, TIMELESS = (
+    369, 373, 318, 436, 633, 687, 876, 368)
 SYNTHETIC_SETS = {
     "501": {"name": "Thrassian Stranglers", "type": "Mythic", "max_equip": 1, "esohub": "/en/sets/thrassian-stranglers"},
     "503": {"name": "Ring of the Wild Hunt", "type": "Mythic", "max_equip": 1, "esohub": "/en/sets/ring-of-the-wild-hunt"},
     "380": {"name": "Prophet's", "type": "Other", "max_equip": 1, "esohub": "/en/sets/prophets"},
     "127": {"name": "Deadly Strike", "type": "Dungeon", "max_equip": 5, "esohub": "/en/sets/deadly-strike"},
+    "369": {"name": "Merciless Charge", "type": "Arena", "max_equip": 2, "perfected_id": 522,
+            "esohub": "/en/sets/merciless-charge"},
+    "522": {"name": "Perfected Merciless Charge", "type": "Arena", "max_equip": 2, "unperfected_id": 369,
+            "esohub": "/en/sets/perfected-merciless-charge"},
+    "373": {"name": "Crushing Wall", "type": "Arena", "max_equip": 2, "esohub": "/en/sets/crushing-wall"},
+    "318": {"name": "Grand Rejuvenation", "type": "Arena", "max_equip": 2, "esohub": "/en/sets/grand-rejuvenation"},
+    "436": {"name": "Symphony of Blades", "type": "Monster", "max_equip": 2, "esohub": "/en/sets/symphony-of-blades"},
+    "633": {"name": "Nazaray", "type": "Monster", "max_equip": 2, "esohub": "/en/sets/nazaray"},
+    "687": {"name": "Ozezan the Inferno", "type": "Monster", "max_equip": 2, "esohub": "/en/sets/ozezan-the-inferno"},
+    "876": {"name": "Tarcyr", "type": None, "max_equip": 2, "esohub": "/en/sets/tarcyr"},
+    "368": {"name": "Timeless Blessing", "type": "Trial", "max_equip": 2, "esohub": "/en/sets/timeless-blessing"},
 }
+TWO_PIECE_KEYS = {"name", "kind", "worn_by", "total", "leader_name", "leader_worn_by"}
 
 
 # ---------------------------------------------------------------- fixtures
@@ -572,6 +588,221 @@ def test_player_counters_never_raise(caplog):
             assert not caplog.records, (counter.__name__, build)
 
 
+# ------------------------------------------------- two_piece_share filter
+
+
+def monster(set_id, name):
+    """Head and shoulders of a monster set: complete on both bars."""
+    return [GearPiece(slot="head", set_id=set_id, set_name=name, item_name=f"{name} Mask"),
+            GearPiece(slot="shoulders", set_id=set_id, set_name=name, item_name=f"{name} Pauldrons")]
+
+
+def staff(set_id, name, bar=2):
+    """A two-handed staff of a weapon set: complete on its own bar only."""
+    slot = "backup_main_hand" if bar == 2 else "main_hand"
+    return [GearPiece(slot=slot, set_id=set_id, set_name=name, item_name=f"{name} Inferno Staff")]
+
+
+def wearer(handle, *gear, role="dps", report="R1", character=None):
+    """One entry, wearing the given parts (lists of pieces)."""
+    return PlayerBuild(player_name=handle, character_name=character or handle.lstrip("@"),
+                       class_name="Arcanist", role=role, dps=100000.0, report_code=report,
+                       gear=[piece for part in gear for piece in part])
+
+
+def two_piece_build(model, *others, sets=("Deadly Strike",), **kw):
+    """A build whose model player's entry is listed first, then the other entries."""
+    return CommonBuild(build_slug="ardent-herald-soldier-deadly-strike-x", sets=list(sets), best_player=model,
+                       all_players=[model, *others], trial_name="Rockgrove", boss_name="Oaxiltso", **kw)
+
+
+def line(name, kind, worn_by=None, total=None, leader_name=None, leader_worn_by=None):
+    return {"name": name, "kind": kind, "worn_by": worn_by, "total": total,
+            "leader_name": leader_name, "leader_worn_by": leader_worn_by}
+
+
+def test_two_piece_share_lists_the_models_sets_in_the_helpers_order(gen_synth):
+    """One line per complete 2-piece set of the model player, as the helper sorts
+    them (Monster, Arena, 2-piece, then name). A monster set the table types None
+    (Tarcyr) is Monster and a Trial-typed weapon set (Timeless Blessing, an Asylum
+    weapon) is Arena; a perfected piece counts as its set. A set already listed
+    as a signature set is left out."""
+    model = wearer("@model", monster(TARCYR, "Tarcyr"), staff(TIMELESS, "Timeless Blessing", bar=1),
+                   staff(522, "Perfected Merciless Charge"))
+    other = wearer("@other", monster(TARCYR, "Tarcyr"))
+    assert gen_synth._two_piece_share(two_piece_build(model, other)) == [
+        line("Tarcyr", "Monster", 2, 2),
+        line("Merciless Charge", "Arena", 1, 2),
+        line("Timeless Blessing", "Arena", 1, 2),
+    ]
+    listed = two_piece_build(model, other, sets=("Deadly Strike", "Perfected Merciless Charge"))
+    assert [item["name"] for item in gen_synth._two_piece_share(listed)] == ["Tarcyr", "Timeless Blessing"]
+
+
+def test_two_piece_share_counts_players_not_entries(gen_synth):
+    """worn_by of total counts players once by identity_key: a player wears a set
+    if any of their entries does, and anonymous players are told apart by report."""
+    model = wearer("@model", staff(MERCILESS, "Merciless Charge"))
+    model_again = wearer("@model", staff(CRUSHING, "Crushing Wall"), report="R2")
+    other = wearer("@other", staff(MERCILESS, "Merciless Charge"))
+    other_again = wearer("@other", staff(MERCILESS, "Merciless Charge"), report="R2")
+    anon_r1 = wearer("nil", staff(MERCILESS, "Merciless Charge"), character="Anonymous 5", report="R1")
+    anon_r2 = wearer("nil", character="Anonymous 5", report="R2")
+    build = two_piece_build(model, model_again, other, other_again, anon_r1, anon_r2)
+    assert gen_synth._two_piece_share(build) == [line("Merciless Charge", "Arena", 3, 4)]
+
+
+def test_two_piece_share_without_a_whole_player_list_has_no_counts(gen_synth):
+    """A list shorter than build.count cannot be counted: the line is listed with
+    no share and no leader (the whole list would give both)."""
+    model = wearer("@model", staff(CRUSHING, "Crushing Wall"))
+    others = [wearer(f"@p{i}", staff(MERCILESS, "Merciless Charge")) for i in range(3)]
+    assert gen_synth._two_piece_share(two_piece_build(model, *others, count=9)) == [line("Crushing Wall", "Arena")]
+    assert gen_synth._two_piece_share(two_piece_build(model, *others)) == [
+        line("Crushing Wall", "Arena", 1, 4, "Merciless Charge", 3)]
+
+
+def test_two_piece_share_aggregated_build_has_no_lines(gen_synth):
+    """Top Builds pages list no 2-piece sets: the model's pick says little about
+    an aggregate's players."""
+    model = wearer("@model", staff(MERCILESS, "Merciless Charge"))
+    other = wearer("@other", staff(MERCILESS, "Merciless Charge"))
+    assert gen_synth._two_piece_share(two_piece_build(model, other, is_aggregated=True)) == []
+    assert gen_synth._two_piece_share(two_piece_build(model, other)) == [line("Merciless Charge", "Arena", 2, 2)]
+
+
+def test_two_piece_share_one_player_has_no_counts(gen_synth):
+    """The one-player rule, through share_total: the set is listed with no share
+    and no leader, however many entries the one player has."""
+    model = wearer("@model", staff(CRUSHING, "Crushing Wall"))
+    model_again = wearer("@model", staff(MERCILESS, "Merciless Charge"), report="R2")
+    for again in ((), (model_again,)):
+        assert gen_synth._two_piece_share(two_piece_build(model, *again)) == [line("Crushing Wall", "Arena")]
+    # A second player brings the counts back, even one without the set.
+    other = wearer("@other")
+    assert gen_synth._two_piece_share(two_piece_build(model, model_again, other)) == [
+        line("Crushing Wall", "Arena", 1, 2)]
+
+
+def test_two_piece_share_without_game_data_or_input(gen_synth, gen_none, caplog):
+    build = two_piece_build(wearer("@model", staff(MERCILESS, "Merciless Charge")), wearer("@other"))
+    assert gen_none._two_piece_share(build) == []
+    undefined = Environment().undefined(name="nothing")
+    no_model = two_piece_build(wearer("@model"), wearer("@other"))
+    no_model.best_player = None
+    undefined_model = two_piece_build(wearer("@model"), wearer("@other"))
+    undefined_model.best_player = undefined
+    no_gear = two_piece_build(wearer("@model"), wearer("@other", staff(MERCILESS, "Merciless Charge")))
+    with caplog.at_level(logging.ERROR):
+        for value in (None, undefined, no_model, undefined_model, no_gear):
+            assert gen_synth._two_piece_share(value) == [], value
+    assert not caplog.records
+
+
+def test_two_piece_leader_only_when_strictly_more_players_wear_it(gen_synth):
+    model = wearer("@model", staff(CRUSHING, "Crushing Wall"))
+    same = wearer("@same", staff(CRUSHING, "Crushing Wall"))
+    one, two = (wearer(h, staff(MERCILESS, "Merciless Charge")) for h in ("@one", "@two"))
+    # A tie with the model's set gives no note: 1 against 1, then 2 against 2.
+    assert gen_synth._two_piece_share(two_piece_build(model, one)) == [line("Crushing Wall", "Arena", 1, 2)]
+    assert gen_synth._two_piece_share(two_piece_build(model, same, one, two)) == [
+        line("Crushing Wall", "Arena", 2, 4)]
+    assert gen_synth._two_piece_share(two_piece_build(model, one, two)) == [
+        line("Crushing Wall", "Arena", 1, 3, "Merciless Charge", 2)]
+
+
+def test_a_front_bar_set_is_not_a_rival_of_a_back_bar_line(gen_synth):
+    """A weapon line's rivals are complete on the same bars: front-bar Grand
+    Rejuvenation does not compete with a back-bar Crushing Wall."""
+    model = wearer("@model", staff(CRUSHING, "Crushing Wall", bar=2), role="healer")
+    front = [wearer(f"@h{i}", staff(GRAND_REJUV, "Grand Rejuvenation", bar=1), role="healer") for i in range(3)]
+    assert gen_synth._two_piece_share(two_piece_build(model, *front)) == [line("Crushing Wall", "Arena", 1, 4)]
+    back = [wearer(f"@h{i}", staff(GRAND_REJUV, "Grand Rejuvenation", bar=2), role="healer") for i in range(3)]
+    assert gen_synth._two_piece_share(two_piece_build(model, *back)) == [
+        line("Crushing Wall", "Arena", 1, 4, "Grand Rejuvenation", 3)]
+
+
+def test_a_set_the_model_wears_is_never_a_rival(gen_synth):
+    """The model wears Merciless Charge on the front bar; others wearing it on the
+    back bar fill the Crushing Wall line's slots, but it is not a rival."""
+    model = wearer("@model", staff(MERCILESS, "Merciless Charge", bar=1), staff(CRUSHING, "Crushing Wall", bar=2))
+    others = [wearer(f"@p{i}", staff(MERCILESS, "Merciless Charge", bar=2)) for i in range(3)]
+    assert gen_synth._two_piece_share(two_piece_build(model, *others)) == [
+        line("Crushing Wall", "Arena", 1, 4),
+        line("Merciless Charge", "Arena", 4, 4),
+    ]
+
+
+def test_a_tie_between_rivals_names_the_alphabetically_first(gen_synth):
+    model = wearer("@model", monster(SYMPHONY, "Symphony of Blades"), role="healer")
+    ozezan = [wearer(f"@o{i}", monster(OZEZAN, "Ozezan the Inferno"), role="healer") for i in range(3)]
+    nazaray = [wearer(f"@n{i}", monster(NAZARAY, "Nazaray"), role="healer") for i in range(2)]
+    # Listed first and tied at 2, Ozezan the Inferno still loses to Nazaray.
+    assert gen_synth._two_piece_share(two_piece_build(model, *ozezan[:2], *nazaray)) == [
+        line("Symphony of Blades", "Monster", 1, 5, "Nazaray", 2)]
+    # More wearers win before the name does.
+    assert gen_synth._two_piece_share(two_piece_build(model, *ozezan, *nazaray)) == [
+        line("Symphony of Blades", "Monster", 1, 6, "Ozezan the Inferno", 3)]
+
+
+def test_the_leader_count_takes_wearers_in_any_group(gen_synth):
+    """The model's back-bar Crushing Wall is worn by 1 player. Merciless Charge is
+    complete on the back bar for 3 players of the model's role and only on the
+    front bar for 1 more: the 3 make it lead, and all 4 are shown."""
+    model = wearer("@model", staff(CRUSHING, "Crushing Wall", bar=2))
+    back = [wearer(f"@b{i}", staff(MERCILESS, "Merciless Charge", bar=2)) for i in range(3)]
+    front = wearer("@front", staff(MERCILESS, "Merciless Charge", bar=1))
+    assert gen_synth._two_piece_share(two_piece_build(model, *back, front)) == [
+        line("Crushing Wall", "Arena", 1, 5, "Merciless Charge", 4)]
+
+
+def test_a_rival_worn_only_by_another_role_gives_no_note(gen_synth):
+    """The gate counts entries in the model's role (any case); the shown count
+    takes every role."""
+    model = wearer("@model", staff(CRUSHING, "Crushing Wall"))
+    tanks = [wearer(f"@t{i}", staff(MERCILESS, "Merciless Charge"), role="tank") for i in range(3)]
+    assert gen_synth._two_piece_share(two_piece_build(model, *tanks)) == [line("Crushing Wall", "Arena", 1, 4)]
+    dps = [wearer("@d1", staff(MERCILESS, "Merciless Charge")),
+           wearer("@d2", staff(MERCILESS, "Merciless Charge"), role="DPS")]
+    assert gen_synth._two_piece_share(two_piece_build(model, *tanks, *dps)) == [
+        line("Crushing Wall", "Arena", 1, 6, "Merciless Charge", 5)]
+
+
+def test_the_model_is_never_counted_for_a_rival(gen_synth):
+    """The model player's other entry wears the rival: the model counts for
+    neither the gate nor the shown number (as on the u48 Ozara page)."""
+    model = wearer("@model", staff(CRUSHING, "Crushing Wall"))
+    model_again = wearer("@model", staff(MERCILESS, "Merciless Charge"), report="R2")
+    one, two = (wearer(h, staff(MERCILESS, "Merciless Charge")) for h in ("@one", "@two"))
+    # 2 players wear it, but only 1 besides the model: not more than the model's 1.
+    assert gen_synth._two_piece_share(two_piece_build(model, model_again, one)) == [
+        line("Crushing Wall", "Arena", 1, 2)]
+    assert gen_synth._two_piece_share(two_piece_build(model, model_again, one, two)) == [
+        line("Crushing Wall", "Arena", 1, 3, "Merciless Charge", 2)]
+
+
+def test_two_piece_share_never_raises(gen_synth, caplog):
+    """A failure costs the lines, not the page: [] and one ERROR naming the
+    build's page, whether the helper raises or the stored gear is unreadable."""
+    def build():
+        return two_piece_build(wearer("@model", staff(MERCILESS, "Merciless Charge")),
+                               wearer("@other", staff(MERCILESS, "Merciless Charge")))
+
+    unreadable_model, unreadable_other = build(), build()
+    unreadable_model.best_player.gear = 5
+    unreadable_other.all_players[1].gear = 5
+    cases = [(build(), mock.patch.object(GameData, "complete_two_piece_sets", side_effect=RuntimeError("boom"))),
+             (unreadable_model, contextlib.nullcontext()),
+             (unreadable_other, contextlib.nullcontext())]
+    for case, patch in cases:
+        caplog.clear()
+        with patch, caplog.at_level(logging.ERROR):
+            assert gen_synth._two_piece_share(case) == []
+        errors = [rec.getMessage() for rec in caplog.records if rec.levelno >= logging.ERROR]
+        assert len(errors) == 1, errors
+        assert PageGenerator.build_page_filename(case) in errors[0], errors
+    assert gen_synth._two_piece_share(build()) == [line("Merciless Charge", "Arena", 2, 2)]
+
 
 # ------------------------------------------------- slot_label filter
 
@@ -645,19 +876,27 @@ def test_build_href_missing_input():
 
 
 def test_filters_registered_and_render(generator):
-    for name in ("mythic_set", "mythic_share", "slot_label", "boss_anchor", "build_href"):
+    for name in ("mythic_set", "mythic_share", "two_piece_share", "slot_label", "boss_anchor", "build_href"):
         assert name in generator.env.filters
     tmpl = generator.env.from_string(
         "{{ slot|slot_label }}|{{ boss|boss_anchor }}|{{ build|build_href }}|"
         "{{ player|mythic_set }}|{{ (build|mythic_share) is none }}|{{ missing|mythic_set }}|"
-        "{{ missing|mythic_share }}|{{ missing|slot_label }}|{{ missing|boss_anchor }}"
+        "{{ missing|mythic_share }}|{{ missing|slot_label }}|{{ missing|boss_anchor }}|"
+        "{{ build|two_piece_share }}|{{ missing|two_piece_share }}"
     )
     build = make_build(["Herald", "Curative", "Soldier"], boss="Zilyesset & Count Ryelaz", slug="s")
     out = tmpl.render(slot="backup_off_hand", boss=build.boss_name, build=build, player=build.best_player)
     assert out == (
         "Back bar off hand|zilyesset-and-count-ryelaz|lucent-citadel-zilyesset-and-count-ryelaz-s.html|"
-        "None|True|None|None||"
+        "None|True|None|None|||[]|[]"
     )
+    # The u51 tables know the synthetic sets' ids, so the registered filter reads them.
+    lines = generator.env.from_string(
+        "{% for s in build|two_piece_share %}{{ s.name }} {{ s.kind }} {{ s.worn_by }}/{{ s.total }} "
+        "{{ s.leader_worn_by }} {{ s.leader_name }}{% endfor %}")
+    model = wearer("@model", staff(CRUSHING, "Crushing Wall"))
+    others = [wearer(f"@p{i}", staff(MERCILESS, "Merciless Charge")) for i in range(2)]
+    assert lines.render(build=two_piece_build(model, *others)) == "Crushing Wall Arena 1/3 2 Merciless Charge"
 
 
 # ------------------------------------------------- real stored data (u48-u51)
@@ -671,7 +910,9 @@ def test_helpers_never_raise_on_stored_data(dataset, generator, gen_none):
     assert builds
     anchor_tmpl = Environment().from_string(TRIAL_HTML_BOSS_ID)
     href_tmpl = Environment().from_string(TRIAL_HTML_BUILD_HREF)
-    with_mythic = 0
+    two_piece_names = {entry.get("name") for entry in (generator.game_data.sets if generator.game_data else {}).values()
+                       if entry.get("max_equip") == 2}
+    with_mythic = with_two_piece = 0
     for build in builds:
         summary = build.get_class_summary()
         assert set(summary) == SUMMARY_KEYS
@@ -696,6 +937,29 @@ def test_helpers_never_raise_on_stored_data(dataset, generator, gen_none):
             assert share is None
         assert gen_none._mythic_set(build.best_player) is None
         assert gen_none._mythic_share(build) is None
+        # Complete 2-piece lines: catalogue max_equip-2 sets, never a signature set;
+        # counts iff the list is whole, the build is not aggregated and 2 or more
+        # different players used it; a leader only with strictly more wearers. No
+        # bound on worn_by + leader_worn_by: a player counts for each set they wore.
+        lines = generator._two_piece_share(build)
+        with_two_piece += bool(lines)
+        signature = {PageGenerator._set_name_key(name) for name in build.sets}
+        players = len({p.identity_key() for p in build.all_players})
+        counted = bool(build.all_players) and build.count == len(build.all_players) and not build.is_aggregated
+        for item in lines:
+            assert set(item) == TWO_PIECE_KEYS
+            assert item["name"] in two_piece_names and item["kind"] in ("Monster", "Arena", "2-piece")
+            assert PageGenerator._set_name_key(item["name"]) not in signature
+            if counted and players >= 2:
+                assert 1 <= item["worn_by"] <= item["total"] == players
+                if item["leader_name"] is None:
+                    assert item["leader_worn_by"] is None
+                else:
+                    assert item["leader_name"] in two_piece_names and item["leader_name"] != item["name"]
+                    assert item["leader_worn_by"] > item["worn_by"]
+            else:
+                assert item == dict(item, worn_by=None, total=None, leader_name=None, leader_worn_by=None)
+        assert gen_none._two_piece_share(build) == []
         for player in build.all_players:
             generator._mythic_set(player)
             assert player.display_handle() in ("", player.player_name)
@@ -706,3 +970,5 @@ def test_helpers_never_raise_on_stored_data(dataset, generator, gen_none):
     if generator.game_data is not None:
         # Most best players wear a mythic in every update (396/301/384/404 at analysis time).
         assert with_mythic > len(builds) // 2
+        # and a complete 2-piece set (453/369/505 of 489/404/545 builds, 6 of the fixture's 8).
+        assert with_two_piece > len(builds) // 2

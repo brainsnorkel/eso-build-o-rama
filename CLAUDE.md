@@ -390,7 +390,7 @@ Every page has its own card, drawn by `social_cards.py` while the pages are gene
 - **Trial pages**: build and boss counts, the encounters, and the most common DPS build with the bosses it leads on
 - **Home, Top Builds, Build Finder, About, Updates**: title, counts, one line about the page; the root router uses the site card, which is also the fallback when a card cannot be drawn
 - Top Builds pages and cards count each player and report once (`CommonBuild.unique_players`, distinct `report_count`); the builds are still ranked by `count`, their entries summed over every boss
-- Frequency cells on trial pages and Top Builds (`frequency` filter, `m.frequency`) lead with entries, the tables' sort key, when a player has several ("48 entries", "32 players", "12 reports"). The Build Finder is grouped by trial (newest first), boss (Trash Builds last) and role, with metric descending within each group, and builds its own cell from the same numbers ("48 entries" over "32 players / 12 reports"). Every count of players (tables, cards, meta lines, the mythic "worn by N of M", Top Builds totals) uses `models.countable_players`: a stored list shorter than `count` is not counted, and a `count` of 0 means the list's length
+- Frequency cells on trial pages and Top Builds (`frequency` filter, `m.frequency`) lead with entries, the tables' sort key, when a player has several ("48 entries", "32 players", "12 reports"). The Build Finder is grouped by trial (newest first), boss (Trash Builds last) and role, with metric descending within each group, and builds its own cell from the same numbers ("48 entries" over "32 players / 12 reports"). Every count of players (tables, cards, meta lines, the mythic and 2-piece "worn by N of M", Top Builds totals) uses `models.countable_players`: a stored list shorter than `count` is not counted, and a `count` of 0 means the list's length
 - Light theme, the site's colour tokens, bundled Inter fonts (`src/eso_build_o_rama/fonts/`, SIL OFL); art from `static/social-backgrounds/` (trial pictures with the crest watermark are cut from its clear right part; the folder is not copied into the output), and for About `static/banners/about_banner.png`
 - Written to `output/uNN/cards/<page>-<hash>.png` (pruning after a full run deletes only such files that no page on disk links to); the hash covers the card's content and `CARD_STYLE`, so a changed card gets a new URL (Discord and others cache by URL and ignore query strings). Bump `CARD_STYLE` when the design changes. `prune_social_cards()` deletes superseded cards after a full run
 - URLs are absolute (`https://esobuild.com/uNN/cards/...`); `og:image:alt` and the build pages' descriptions are generated with the card, and use the role's own metric
@@ -409,7 +409,7 @@ Design system, tokens and components: `docs/visual_design.md`. Accessibility rul
 ### Template Layout
 
 - `templates/base.html` holds the design tokens and all shared CSS in one inline `<style>`. Page-only rules go in each template's `{% block page_styles %}`.
-- `templates/_macros.html` holds the shared markup: `role_icon`, `breadcrumb`, `build_name`, `padded_line`, `set_list`, `mythic`, `player_cell`, `frequency` and `ext_link`. Import it with `{% import "_macros.html" as m %}`.
+- `templates/_macros.html` holds the shared markup: `role_icon`, `breadcrumb`, `build_name`, `padded_line`, `set_list`, `mythic`, `two_piece_set`, `player_cell`, `frequency` and `ext_link`. Import it with `{% import "_macros.html" as m %}`.
 - `router.html` and `updates_directory.html` are standalone and carry their own copy of the tokens.
 
 ### Display Helpers
@@ -418,6 +418,7 @@ Templates use these helpers instead of formatting raw data themselves:
 - **Filters** (`page_generator.py`):
   - `mythic_set(player)`: the mythic name, or None.
   - `mythic_share(build)`: `{name, worn_by, total}`. `total` is `share_total(build)`, so `worn_by`/`total` are None for aggregated builds, an empty player list, one shorter than `count`, or a build with fewer than 2 different players (the one-player rule: no "worn by 1 of 1" on build pages, trial tables, the Build Finder or cards); templates must not compute their own count.
+  - `two_piece_share(build)`: the build page Sets fact's 2-piece lines, one `{name, kind, worn_by, total, leader_name, leader_worn_by}` per complete 2-piece set of the model player (`GameData.complete_two_piece_sets`, in its order: Monster, Arena, 2-piece), leaving out a set already listed as a signature set. `[]` for aggregated (Top Builds) builds and without game data. Counted as `mythic_share` counts: players once by `identity_key`, a player wearing the set complete in any entry, `total` from `share_total` (so counts and leader are None for one-player builds and lists that cannot be counted). `leader_name` is a rival set that more of the other players in the model's role wear complete in the same slots than `worn_by`, and `leader_worn_by` counts every other player of the build who wears it ("· 13 wear Merciless Charge"; rule: `docs/COMPLETE_2PC_SETS_PLAN.md` §4.3). It never raises: an error logs one ERROR naming the page and gives `[]`, so the page is still written. Only the build page Sets fact shows the lines (`m.set_list(..., two_piece=...)`).
   - `frequency(build)`: `{entries, players, reports}` for a table's Frequency cell.
   - `slot_label`: `ring1` → `Ring 1`.
   - `boss_anchor`: the boss card id on the trial page.
@@ -429,8 +430,8 @@ Templates use these helpers instead of formatting raw data themselves:
   - `CommonBuild.get_class_summary()`: base class, state, borrowed and assumed lines, masteries, and `missing`, the count of undetected lines.
   - `subclass_display_name()` and `normalize_class_name()`
   - `distinct_player_count(build)`: the build's different players (`identity_key` over `countable_players`), or None when the list cannot be counted. It is the player count of per-boss tables and cards when the list is whole (`_player_count` falls back to `count`; Top Builds use `unique_players`). It never raises (trial pages render without a try).
-  - `share_total(build)`: the M of a "worn by N of M" share (`distinct_player_count`), or None when the share shows no counts: a list that cannot be counted, an aggregated build, or fewer than 2 different players (the one-player rule). Every share takes its M from it (the mythic share now, the complete 2-piece lines next), so all follow one rule.
-- Mythic detection needs the imported game data (`GameData.load()`). Without it, no mythic is shown.
+  - `share_total(build)`: the M of a "worn by N of M" share (`distinct_player_count`), or None when the share shows no counts: a list that cannot be counted, an aggregated build, or fewer than 2 different players (the one-player rule). Every share takes its M from it (the mythic share and the complete 2-piece lines), so all follow one rule.
+- Mythic and complete 2-piece set detection need the imported game data (`GameData.load()`). Without it, no mythic and no 2-piece line is shown.
 - None of these change `subclasses`, `build_slug` or page filenames.
 
 ### Archived Updates Are Frozen
@@ -454,6 +455,7 @@ Desktop styles are the default. The `min-width: 1024px` queries are for artwork 
 - **≤768px**:
   - Tables become one card per row. The `td::before` label comes from `data-label`, so every `td` needs one.
   - Ability tiles use 3 columns (2 at ≤360px).
+  - The build page's Sets fact takes the whole facts row.
   - Action links and buttons are 44px tall; content links are 24px or more.
 
 ## Performance Metrics

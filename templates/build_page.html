@@ -158,6 +158,11 @@
                 font-size: 1.375rem;
             }
 
+            /* Sets, the longest fact, gets a row, not a ~147px column */
+            .build-head .info-sets {
+                grid-column: 1 / -1;
+            }
+
             /* The slot names each gear card, so it needs no label */
             .gear-table td[data-label="Slot"] {
                 display: block;
@@ -352,7 +357,7 @@
 
         <div class="info-box info-sets">
             <div class="label">Sets</div>
-            <div class="value">{{ m.set_list(build.get_sorted_sets(), build|mythic_share, pieces=bp.sets_equipped, share_visible=True) }}</div>
+            <div class="value">{{ m.set_list(build.get_sorted_sets(), build|mythic_share, pieces=bp.sets_equipped, share_visible=True, two_piece=build|two_piece_share) }}</div>
         </div>
     </div>
 </section>

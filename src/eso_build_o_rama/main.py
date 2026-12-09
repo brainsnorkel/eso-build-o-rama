@@ -186,7 +186,12 @@ class ESOBuildORM:
             all_reports = await self.scanner.scan_all_trials(trials_to_scan, top_n=12)
             
             if not all_reports:
-                logger.error("No reports found!")
+                # An ESO Logs outage looks like this (rankings come back empty).
+                # Rebuild the pages from the saved builds.json so the run still
+                # deploys the last good data; with no saved builds no update pages
+                # are written and the pre-deploy guard stops the deploy.
+                logger.warning("No reports found! Regenerating pages from saved builds")
+                await self._regenerate_from_saved_builds()
                 return
             
             logger.info(f"Successfully scanned {len(all_reports)} trials")

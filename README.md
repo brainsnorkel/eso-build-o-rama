@@ -10,9 +10,9 @@ ESO Build-O-Rama scans the top-ranked ESO Logs trial reports, identifies common 
 
 ### Build Classification
 
-A build is featured if it appears frequently in the top 10 ranked logs for a specific boss:
-- **DPS Builds**: 5 or more occurrences
-- **Tank/Healer Builds**: 2 or more occurrences
+A build is featured if it appears often enough in one boss fight across the 12 top-ranked reports for its trial. Each entry is one player in one fight, so a player who used the build in several reports counts each time:
+- **DPS Builds**: 5 or more entries
+- **Tank/Healer Builds**: 2 or more entries
 
 ### Build Definition
 
@@ -23,10 +23,9 @@ A "build" consists of:
 ## Features
 
 ### Data Collection
-- Analyzes top 10 ESO Logs reports per boss encounter
+- Analyzes the 12 top-ranked ESO Logs reports per trial (the fastest runs of its final boss), every boss fight in each
 - Consolidates identical builds across multiple reports
-- Deduplicates same character appearing in multiple reports
-- Applies role-based occurrence thresholds
+- Applies role-based thresholds on entries (one per player per fight)
 - Extracts per-player mundus stones via source-filtered buff queries
 
 ### Captured Build Data
@@ -62,14 +61,9 @@ A "build" consists of:
 - See [docs/accessibility.md](docs/accessibility.md) for full details
 
 ### Performance
-- **Advanced Caching System**: 95% cache effectiveness reduces API calls by 97%
-  - Organized cache structure with subdirectories (buffs, tables, rankings, reports)
-  - Persistent cache across runs (46+ MB cache with 1,500+ files)
-  - Cache performance monitoring with hit/miss tracking
-  - See [docs/cache_system.md](docs/cache_system.md) for full documentation
 - Incremental data storage between scans
 - Staggered trial scanning (one trial every hour)
-- Rate limit compliance (2-second delays, automatic retry)
+- Rate limit compliance (0.5-second minimum delay between requests, retry on HTTP 429)
 - Static HTML generation for fast page loads
 
 ### Search Engine Optimization (SEO)
@@ -144,25 +138,6 @@ python -m src.eso_build_o_rama.main --trial "Dreadsail Reef"
 python -m src.eso_build_o_rama.main --test
 ```
 
-### Cache Management
-
-```bash
-# View cache statistics
-python -m src.eso_build_o_rama.main --cache-stats
-
-# Clear cache before scan
-python -m src.eso_build_o_rama.main --trial-id 17 --clear-cache
-
-# Disable caching (force API calls)
-python -m src.eso_build_o_rama.main --trial-id 17 --no-cache
-
-# Migrate existing cache files to new structure
-python utils/migrate_cache.py --dry-run  # Preview changes
-python utils/migrate_cache.py            # Perform migration
-```
-
-**Note**: See [docs/cache_system.md](docs/cache_system.md) for comprehensive cache documentation.
-
 ### Manual Workflow Triggers
 
 ```bash
@@ -222,7 +197,6 @@ ESO Build-O-Rama Application
     +-- Data Parser (Gear, Abilities)
     +-- Build Analyzer (Consolidation)
     +-- Trial Scanner (Orchestration)
-    +-- Cache Manager (Response Cache)
     +-- Data Store (builds.json)
     +-- Page Generator (HTML Templates)
     |
@@ -233,13 +207,13 @@ GitHub Pages Deployment (esobuild.com)
 ### Data Flow
 
 1. Fetch rankings from ESO Logs API
-2. Download top 10 reports per boss
+2. Download the 12 top-ranked reports per trial (fastest runs of the final boss)
 3. Parse gear, abilities, and performance data
 4. Detect subclasses from ability usage
 5. Identify gear sets from equipped items
 6. Query buff table for per-player mundus stones
 7. Consolidate identical builds across reports
-8. Apply role-based occurrence thresholds
+8. Apply role-based thresholds (5+ entries for DPS, 2+ for tank/healer)
 9. Save trial data to builds.json
 10. Generate HTML from templates
 11. Deploy to GitHub Pages
@@ -256,9 +230,11 @@ slug = slug.lower().replace(' ', '-').replace("'", "")
 **Build Consolidation**:
 - Group by (trial, boss, build_slug)
 - Merge all players with matching build
-- Count unique reports (not total players)
-- Select highest DPS as representative player
-- Preserve mundus from any instance of same character
+- Count entries (one per player per fight); thresholds use this count
+- If no DPS build for a fight reaches 5 entries, show the most-seen DPS builds anyway
+- If a fight has fewer than 2 healer (or tank) entries, show up to two players of that role from the highest-ranked report that has a player in that role whose build the fight does not already list, strongest first by the role's metric
+- Model player: the player in the build's role (its highest-DPS player's role) with the highest primary metric (DPS, HPS for healers, CPM for tanks)
+- Preserve mundus from another instance of the same character in the same report
 
 **Subclass Detection**:
 - Count ability casts per skill line
@@ -275,30 +251,20 @@ API Version: v2
 
 **Primary Queries**:
 - `worldData.zones` - Trial and encounter IDs
-- `characterRankings(leaderboard: LogsOnly)` - Top-ranked players per boss
+- `worldData.encounter.fightRankings(metric: speed, partition)` - Top-ranked (fastest) reports of each trial's final boss
+- `characterRankings(metric: dps, partition)` - Fallback only, when `fightRankings` returns nothing
 - `reportData.report` - Full report data
 - `reportData.report.table(dataType: Summary)` - Player performance and gear
 - `reportData.report.table(dataType: Buffs, sourceID: X)` - Per-player buff uptime
 
 **Rate Limiting**:
-- API limit: 18,000 points/hour
+- API limit: 3,600 points/hour
 - Report queries: 5-10 points each
-- Request delay: 2 seconds minimum
-- Retry attempts: 3 with exponential backoff (120s, 240s, 360s)
-- Typical scan: ~200 points (well under limit)
+- Request delay: 0.5 seconds minimum
+- HTTP 429: up to 3 attempts, waiting 120 s and then 240 s
+- Typical scan: ~200-350 points per trial (about 5-10% of the hourly limit); a full 14-trial scan (~3,400 or more) can use up the hourly limit (see [docs/UPDATE_FLIP.md](docs/UPDATE_FLIP.md))
 
-### Caching
-
-- **Location**: `cache/` directory (gitignored, persistent)
-- **Duration**: Indefinite (manual clear only)
-- **Effectiveness**: 95-97% cache hit rate
-- **Key Format**: `{type}_{parameters_hash}`
-
-**Cache Types**:
-- Zone/encounter data
-- Rankings
-- Report data
-- Player buffs
+There is no response cache: every run queries ESO Logs afresh (see [docs/CACHE_REMOVAL.md](docs/CACHE_REMOVAL.md)).
 
 ## SEO Features
 
@@ -450,9 +416,9 @@ Build appearing multiple times across reports.
 **Fields**:
 - Build slug (normalized identifier)
 - Subclasses and gear sets
-- Count (total players)
+- Count (entries: one per player per fight)
 - Report count (unique reports)
-- Best player (highest DPS)
+- Model player (highest DPS, HPS for healers, CPM for tanks)
 - All players list
 - Trial and boss information
 
@@ -505,7 +471,6 @@ Mundus stones are identified through buff analysis:
 eso-build-o-rama/
 ├── .github/workflows/
 │   └── generate-builds.yml          # CI/CD workflow
-├── cache/                            # API response cache (gitignored)
 ├── data/
 │   ├── trials.json                   # Trial definitions
 │   └── trial_bosses.json             # Boss lists per trial
@@ -523,7 +488,6 @@ eso-build-o-rama/
 │   ├── subclass_analyzer.py          # Skill line detection
 │   ├── page_generator.py             # HTML generation
 │   ├── data_store.py                 # JSON persistence
-│   ├── cache_manager.py              # Response caching
 │   └── models.py                     # Data structures
 ├── static/icons/                     # Ability icons
 ├── templates/                        # Jinja2 templates
@@ -616,8 +580,7 @@ Indicates player had no mundus active during the fight or data parsing issue. Ve
 ### Rate Limit Errors
 
 Solutions:
-- Increase `min_request_delay` in APIClient (default: 2.0s)
-- Avoid `--clear-cache` unless necessary
+- Increase `min_request_delay` in APIClient (default: 0.5s)
 - Wait 2-3 minutes between manual workflow triggers
 - Automated schedule handles this automatically
 
@@ -635,15 +598,13 @@ CDN caching on esobuild.com has 10-minute TTL (max-age=600). To see changes imme
 ## Performance Metrics
 
 **Typical Trial Scan**:
-- API calls: 10-15 new requests, 300+ cached
 - Duration: 5-12 minutes per trial
 - Data volume: 100-500KB per trial
 - Page generation: Under 1 second
 
 **Resource Usage**:
-- API points: ~200 per scan (1% of hourly limit)
+- API points: ~200-350 per trial scan (about 5-10% of the 3,600 hourly limit)
 - Storage: ~5MB per trial in builds.json
-- Cache size: Varies, typically 50-200MB
 
 ## API Details
 
@@ -652,24 +613,28 @@ CDN caching on esobuild.com has 10-minute TTL (max-age=600). To see changes imme
 ```python
 async def _retry_on_rate_limit(self, func, *args, **kwargs):
     for attempt in range(self.max_retries):
-        await self._wait_for_rate_limit()  # 2s minimum
+        await self._wait_for_rate_limit()  # 0.5s minimum
         try:
             return await func(*args, **kwargs)
-        except RateLimitError:
-            delay = self.retry_delay * (2 ** attempt)  # 120s, 240s, 360s
-            await asyncio.sleep(delay)
+        except RateLimitError:  # HTTP 429
+            if attempt == self.max_retries - 1:
+                raise
+            await asyncio.sleep(self.retry_delay * (attempt + 1))  # 120s, then 240s
 ```
 
 ### GraphQL Query Examples
 
-**Fetch Top Rankings**:
+**Fetch Top Rankings** (the trial's final boss; the first 12 reports are scanned):
 ```graphql
-query GetRankings($zoneID: Int!, $encounterID: Int!) {
-  characterRankings(
-    zoneID: $zoneID
-    encounterID: $encounterID
-    leaderboard: LogsOnly
-  )
+query GetTopRankedReports($encounterID: Int!, $partition: Int) {
+  worldData {
+    encounter(id: $encounterID) {
+      fightRankings(
+        metric: speed
+        partition: $partition
+      )
+    }
+  }
 }
 ```
 

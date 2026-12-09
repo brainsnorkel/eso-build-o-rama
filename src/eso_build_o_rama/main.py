@@ -255,7 +255,7 @@ class ESOBuildORM:
             publishable_builds = await self.scanner.get_publishable_builds(all_reports)
             
             if not publishable_builds:
-                logger.warning("No publishable builds found for this trial (need 5+ occurrences for DPS, 3+ for tank/healer)")
+                logger.warning("No publishable builds found for this trial (need 5+ entries for DPS, 2+ for tank/healer)")
                 await self._regenerate_from_saved_builds()
                 return
             

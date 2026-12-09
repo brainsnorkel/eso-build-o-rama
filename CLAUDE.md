@@ -26,23 +26,6 @@ python -m src.eso_build_o_rama.main
 python -m src.eso_build_o_rama.main --test
 ```
 
-### Cache Management
-
-```bash
-# View cache statistics
-python -m src.eso_build_o_rama.main --cache-stats
-
-# Clear cache before scan
-python -m src.eso_build_o_rama.main --trial-id 17 --clear-cache
-
-# Disable caching (force fresh API calls)
-python -m src.eso_build_o_rama.main --trial-id 17 --no-cache
-
-# Migrate cache to new structure
-python utils/migrate_cache.py --dry-run
-python utils/migrate_cache.py
-```
-
 ### Testing
 
 ```bash
@@ -75,14 +58,14 @@ gh run view <run_id> --log
 
 ### Data Flow Pipeline
 
-1. **Fetch Rankings**: Query ESO Logs API for top 10 ranked reports per boss
+1. **Fetch Rankings**: Take the 12 top-ranked reports per trial: the fastest runs of the trial's final boss (`fightRankings`, metric speed, in the update's partition)
 2. **Download Reports**: Fetch full report data for each ranked log
 3. **Parse Player Data**: Extract gear, abilities, performance metrics
 4. **Detect Subclasses**: Analyze ability usage to identify skill lines (top 3)
 5. **Identify Gear Sets**: Parse equipped items to find 5-piece/2-piece sets
 6. **Query Mundus Stones**: Use per-player buff queries with sourceID filtering
 7. **Build Consolidation**: Group identical builds across reports, count occurrences
-8. **Apply Thresholds**: Filter builds by role-based minimums (5+ DPS, 2+ tank/healer)
+8. **Apply Thresholds**: Filter builds by role-based minimums (5+ entries for DPS, 2+ for tank/healer)
 9. **Persist Data**: Save to `builds.json` with incremental updates
 10. **Generate HTML**: Render Jinja2 templates with responsive design
 11. **Deploy**: GitHub Actions pushes to GitHub Pages
@@ -97,10 +80,12 @@ gh run view <run_id> --log
 
 **Build Consolidation Algorithm**:
 - Group all players by (trial, boss, build_slug)
-- Count unique reports (not total players) for threshold checks
-- Deduplicate same character appearing in multiple reports
-- Select highest DPS player as representative
-- Preserve mundus stone from any instance of same character
+- Thresholds compare `count`, the build's entries: one per player per fight, so a character who used the build in several reports counts each time (a character is deduplicated only within one fight). `report_count` and the number of distinct players are shown on pages (the `unique_players` field is set only for aggregated Top Builds), not used for thresholds
+- If no DPS build for a fight reaches 5 entries, the DPS builds with the most entries are published anyway
+- Healer/tank fallback: when a fight's published builds have fewer than 2 healer (or tank) entries, up to two players of that role are added as single-entry builds, taken from the highest-ranked report that has a player in that role whose build the fight does not already list, strongest first by the role's metric, never reusing a build slug; their sets use the normal 4+ piece rule
+- Lucent Citadel's Defense Prism counts once per report
+- Model player (`best_player`): the build's role is its highest-DPS player's role; the model player is the player in that role with the highest primary metric (DPS for DPS, HPS for healers, CPM for tanks), ties broken by DPS then name
+- Preserve mundus stone from another instance of the same character in the same report
 
 **Subclass Detection** (`subclass_analyzer.py`, `game_data.py`):
 - Resolve each slotted ability by its game ability id in the imported game data (`data/game/<update>/abilities.json`)
@@ -123,9 +108,9 @@ gh run view <run_id> --log
 - `data_store.py` - Manages `builds.json` persistence and incremental updates
 
 **Data Processing**:
-- `api_client.py` - ESO Logs OAuth + GraphQL client with caching and rate limiting
+- `api_client.py` - ESO Logs OAuth + GraphQL client with rate limiting (no response cache)
 - `data_parser.py` - Parses API responses into PlayerBuild objects
-- `build_analyzer.py` - Consolidates builds, applies thresholds
+- `build_analyzer.py` - Groups each fight's players into builds (consolidation and thresholds are in `trial_scanner.get_publishable_builds`)
 - `subclass_analyzer.py` - Detects skill lines from ability usage patterns
 
 **Output Generation**:
@@ -193,33 +178,20 @@ export ESOLOGS_SECRET="your_client_secret"
 
 **Primary Queries**:
 - `worldData.zones` - Trial and encounter metadata (IDs, names)
-- `characterRankings(leaderboard: LogsOnly)` - Top-ranked players per boss
+- `worldData.encounter.fightRankings(metric: speed, partition)` - Top-ranked (fastest) reports of each trial's final boss
+- `characterRankings(metric: dps, partition)` - Fallback only, when `fightRankings` returns nothing
 - `reportData.report` - Full report with fight data
 - `reportData.report.table(dataType: Summary)` - Player performance and gear
 - `reportData.report.table(dataType: Buffs, sourceID: X)` - Per-player buff uptime
 
 **Rate Limiting Strategy**:
-- API limit: 18,000 points/hour
+- API limit: 3,600 points/hour (each scan logs `rateLimitData.limitPerHour` at start)
 - Report queries: 5-10 points each
-- Minimum request delay: 2 seconds between calls
-- Retry attempts: 3 with exponential backoff (120s, 240s, 360s)
-- Typical scan: ~200 points (well under limit)
-- HTTP 429 triggers automatic retry with increasing delays
+- Minimum request delay: 0.5 seconds between calls (`DEFAULT_MIN_REQUEST_DELAY`)
+- HTTP 429: up to 3 attempts, waiting 120 s and then 240 s
+- Typical scan: ~200-350 points per trial (about 5-10% of the hourly limit); a full 14-trial scan (~3,400 or more) can use up the hourly limit (see `docs/UPDATE_FLIP.md`)
 
-### Caching System
-
-**Cache Architecture**:
-- Location: `cache/` directory (gitignored, persistent across runs)
-- Structure: Subdirectories for buffs, tables, rankings, reports
-- Duration: Indefinite (manual clear only)
-- Effectiveness: 95-97% cache hit rate in production
-- Key format: `{type}_{parameters_hash}`
-
-**Cache Performance**:
-- Reduces API calls by 97% after initial scan
-- ~46MB cache with 1,500+ files (typical)
-- Enables rapid rescans for testing and development
-- Cache migration utilities handle structure changes
+There is no response cache (removed in Oct 2025, see `docs/CACHE_REMOVAL.md`): every run queries ESO Logs afresh, and `main.py` has no cache flags.
 
 ## Configuration Files
 
@@ -278,7 +250,7 @@ Index 13 (13:04 UTC only) → Ossein Cage
 4. Run scan for determined trial
 5. Validate builds.json structure and content
 6. Copy static icons into the update's output
-7. Check the site before deploy (`scripts/predeploy_guard.py`, standard library only): fail if the root page does not redirect to the active update's index.html, or if the generated update lacks its index, sitemap, builds.json or a file for any sitemap URL. A failure leaves the live site as it was; missing social cards only warn
+7. Check the site before deploy (`scripts/predeploy_guard.py`, standard library only): fail if the root page does not redirect to the active update's index.html, or if the generated update lacks its index, sitemap, builds.json or a file for any sitemap URL. A failure leaves the live site as it was; missing social cards only warn. One build page that fails to render is still listed in the sitemap, so the guard blocks every deploy until it is fixed; this is on purpose, so the live site keeps its last good version. `deploy_only` is refused while `active_update` is the current update (its pages are never committed); see `scripts/README.md`
 8. Upload artifact to GitHub Pages
 9. Deploy to production
 
@@ -314,15 +286,15 @@ Build appearing multiple times across reports.
 - `build_slug` - Normalized identifier (subclasses + sets)
 - `subclasses` - List of 3 skill lines
 - `sets` - List of gear set names
-- `count` - Total players with this build
-- `report_count` - Unique reports (used for threshold checks)
-- `best_player` - Highest DPS player with this build
+- `count` - Entries: one per player per fight (what thresholds compare)
+- `report_count` - Distinct reports (shown on pages, not used for thresholds)
+- `best_player` - Model player: highest primary metric for the build's role (DPS, HPS for healers, CPM for tanks)
 - `all_players` - List of all PlayerBuild instances
 
 **Key Methods**:
 - `get_display_name()` - Human-readable name with sorted subclasses
 - `get_sorted_sets()` - Alphabetically sorted set list
-- `meets_threshold()` - Role-based occurrence check (5+ DPS, 2+ tank/healer)
+- `meets_threshold()` - Role-based check on `count` (5+ DPS, 2+ tank/healer)
 
 ## Trial Reference
 
@@ -352,8 +324,7 @@ Expected behavior for older trials with diverse meta. Top players may use varied
 ### Rate Limit Errors
 
 Solutions:
-- Increase `min_request_delay` in APIClient initialization (default: 2.0s)
-- Avoid `--clear-cache` unless absolutely necessary
+- Increase `min_request_delay` in APIClient initialization (default: 0.5s)
 - Wait 2-3 minutes between manual workflow triggers
 - Let automated schedule handle timing naturally
 
@@ -381,11 +352,11 @@ Indicates player had no mundus active during fight or data parsing issue. Verify
 
 ### DPS Preservation
 
-DPS values MUST be preserved throughout the analysis pipeline. The build analysis process sorts players by DPS and selects the highest DPS player as the representative for each CommonBuild. Any code that modifies PlayerBuild objects must preserve the `dps` field.
+DPS values MUST be preserved on every player throughout the analysis pipeline, even though each CommonBuild's model player (`best_player`) is chosen by the role's primary metric (DPS for DPS, HPS for healers, CPM for tanks). Any code that modifies PlayerBuild objects must preserve the `dps` field.
 
 ### Build Consolidation Timing
 
-Builds are NOT filtered by threshold during initial analysis. The `BuildAnalyzer` returns ALL builds from a fight, then consolidation happens across multiple reports in `DataStore`. Only after consolidation does threshold filtering occur via `get_publishable_builds()`. This allows builds to accumulate occurrences across reports before being evaluated.
+Builds are NOT filtered by threshold during initial analysis. The `BuildAnalyzer` returns ALL builds from a fight, then `TrialScanner.get_publishable_builds()` consolidates them across reports and applies the thresholds only after consolidation. This allows builds to accumulate occurrences across reports before being evaluated.
 
 ### Mundus Detection Requirements
 
@@ -485,12 +456,10 @@ Desktop styles are the default. The `min-width: 1024px` queries are for artwork 
 ## Performance Metrics
 
 **Typical Trial Scan**:
-- API calls: 10-15 new requests, 300+ cached
 - Duration: 5-12 minutes per trial
 - Data volume: 100-500KB per trial
 - Page generation: Under 1 second
 
 **Resource Usage**:
-- API points: ~200 per scan (1% of 18,000 hourly limit)
+- API points: ~200-350 per trial scan (about 5-10% of the 3,600 hourly limit)
 - Storage: ~5MB per trial in builds.json
-- Cache size: 50-200MB typical

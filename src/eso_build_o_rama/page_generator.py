@@ -12,6 +12,7 @@ from typing import List, Dict, Optional, Any, Tuple
 from pathlib import Path
 from jinja2 import Environment, FileSystemLoader, Undefined, select_autoescape
 from datetime import datetime, timezone
+from xml.sax.saxutils import escape as xml_escape
 
 from .models import (
     CLASS_SKILL_LINES,
@@ -916,7 +917,8 @@ class PageGenerator:
         """
         logger.info("Generating sitemap.xml")
 
-        # Every <loc> is _page_url(filename), the same string as that page's canonical.
+        # Every <loc> is _page_url(filename), the same string as that page's canonical,
+        # XML-escaped (& < >; apostrophes stay as they are, so today's sitemaps are unchanged).
         # Start XML document
         xml_lines = [
             '<?xml version="1.0" encoding="UTF-8"?>',
@@ -930,7 +932,7 @@ class PageGenerator:
         xml_lines.extend(
             [
                 "  <url>",
-                f"    <loc>{self._page_url(self.HOME_FILE)}</loc>",
+                f"    <loc>{xml_escape(self._page_url(self.HOME_FILE))}</loc>",
                 f"    <lastmod>{lastmod}</lastmod>",
                 "    <changefreq>daily</changefreq>",
                 "    <priority>1.0</priority>",
@@ -942,7 +944,7 @@ class PageGenerator:
         xml_lines.extend(
             [
                 "  <url>",
-                f"    <loc>{self._page_url(self.ABOUT_FILE)}</loc>",
+                f"    <loc>{xml_escape(self._page_url(self.ABOUT_FILE))}</loc>",
                 f"    <lastmod>{lastmod}</lastmod>",
                 "    <changefreq>monthly</changefreq>",
                 "    <priority>0.5</priority>",
@@ -954,7 +956,7 @@ class PageGenerator:
         xml_lines.extend(
             [
                 "  <url>",
-                f"    <loc>{self._page_url(self.TOP_BUILDS_FILE)}</loc>",
+                f"    <loc>{xml_escape(self._page_url(self.TOP_BUILDS_FILE))}</loc>",
                 f"    <lastmod>{lastmod}</lastmod>",
                 "    <changefreq>daily</changefreq>",
                 "    <priority>0.9</priority>",
@@ -967,7 +969,7 @@ class PageGenerator:
             xml_lines.extend(
                 [
                     "  <url>",
-                    f"    <loc>{self._page_url(self.FINDER_FILE)}</loc>",
+                    f"    <loc>{xml_escape(self._page_url(self.FINDER_FILE))}</loc>",
                     f"    <lastmod>{lastmod}</lastmod>",
                     "    <changefreq>daily</changefreq>",
                     "    <priority>0.8</priority>",
@@ -980,7 +982,7 @@ class PageGenerator:
             xml_lines.extend(
                 [
                     "  <url>",
-                    f"    <loc>{self._page_url(self.trial_page_filename(trial_name))}</loc>",
+                    f"    <loc>{xml_escape(self._page_url(self.trial_page_filename(trial_name)))}</loc>",
                     f"    <lastmod>{lastmod}</lastmod>",
                     "    <changefreq>weekly</changefreq>",
                     "    <priority>0.8</priority>",
@@ -995,7 +997,7 @@ class PageGenerator:
             xml_lines.extend(
                 [
                     "  <url>",
-                    f"    <loc>{self._page_url(filename)}</loc>",
+                    f"    <loc>{xml_escape(self._page_url(filename))}</loc>",
                     f"    <lastmod>{lastmod}</lastmod>",
                     "    <changefreq>weekly</changefreq>",
                     "    <priority>0.6</priority>",

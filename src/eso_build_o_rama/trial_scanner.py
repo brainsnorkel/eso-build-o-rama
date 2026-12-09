@@ -11,7 +11,9 @@ from datetime import datetime
 from .api_client import ESOLogsAPIClient
 from .data_parser import DataParser
 from .build_analyzer import BuildAnalyzer
-from .models import TrialReport, PlayerBuild, CommonBuild, normalize_class_name
+from .models import (
+    TrialReport, PlayerBuild, CommonBuild, normalize_class_name, role_rank_key, select_best_player,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -248,8 +250,10 @@ class TrialScanner:
         logger.info(f"✓ Processing {fight_name} (fight {fight_id})")
         
         # Special case: Xoryn fight in Lucent Citadel
-        # The API lists "Xoryn" as a separate fight, but the real encounter is "Defense Prism"
-        # which is a longer fight (trash + mini-bosses + Xoryn boss) at fight_id - 1
+        # The fight at fight_id - 1 is the longer run-up to the Xoryn kill (ESO Logs
+        # names it e.g. "Xoryn / Defense Prism / Baron Rize", without a difficulty).
+        # It is published as "Defense Prism"; the scan loop uses it only for a
+        # report whose own Defense Prism kill gives no players.
         override_boss_name = None
         if trial_name == "Lucent Citadel" and expected_encounter_name == "Xoryn":
             adjusted_fight_id = fight_id - 1
@@ -262,13 +266,16 @@ class TrialScanner:
                     adjusted_fight_info = fight
                     break
 
-            if adjusted_fight_info:
+            # Only that run-up: not a wipe, nor some other fight
+            if (adjusted_fight_info
+                    and adjusted_fight_info.get('kill') is not False
+                    and "Defense Prism" in (adjusted_fight_info.get('name') or "")):
                 fight_id = adjusted_fight_id
                 fight_info = adjusted_fight_info
                 override_boss_name = "Defense Prism"
                 logger.info(f"✓ Using adjusted fight: {adjusted_fight_info.get('name', 'Unknown')} (fight {adjusted_fight_id})")
             else:
-                logger.warning(f"Could not find adjusted fight {adjusted_fight_id} for Xoryn - using original fight {fight_id}")
+                logger.warning(f"No Defense Prism run-up at fight {adjusted_fight_id} for Xoryn - using original fight {fight_id}")
         
         # Fetch table data with combatant info - get both Summary (for account names/roles) and DamageDone (for performance)
         summary_data = await self.api_client.get_report_table(
@@ -505,22 +512,36 @@ class TrialScanner:
                         
                         # Track which bosses we've processed
                         processed_bosses = set()
-                        
-                        # Step 2a: Process each boss encounter from API
-                        for encounter in encounters:
-                            enc_id = encounter['id']
-                            enc_name = encounter['name']
-                            
+
+                        # Step 2a/2b: Process each boss: the API encounters, then bosses
+                        # trial_bosses.json lists that the API does not (intermediate bosses
+                        # like Spiral Descender). A report gives each boss at most one fight.
+                        api_bosses = [encounter['name'] for encounter in encounters]
+                        listed_bosses = trial_bosses_data.get('trial_bosses', {}).get(trial_name, [])
+                        extra_bosses = [boss for boss in listed_bosses if boss not in api_bosses]
+                        if extra_bosses:
+                            logger.info(f"Scanning for {len(extra_bosses)} additional boss(es) not in API encounters: {extra_bosses}")
+
+                        # Lucent Citadel's Xoryn kill is published as Defense Prism, from
+                        # the fight before it (see _process_single_fight). It goes last and
+                        # only stands in for a report whose own Defense Prism kill gives nothing.
+                        published_as = {"Xoryn": "Defense Prism"} if trial_name == "Lucent Citadel" else {}
+                        boss_names = sorted(api_bosses + extra_bosses, key=lambda boss: boss in published_as)
+
+                        for boss_name in boss_names:
+                            if published_as.get(boss_name, boss_name) in processed_bosses:
+                                continue
+
                             # Find the shortest/fastest kill for this boss in the report
                             best_fight = self._find_best_fight_for_encounter(
                                 full_report,
-                                enc_name
+                                boss_name
                             )
-                            
+
                             if not best_fight:
-                                logger.debug(f"No fights found for {enc_name} in report {report_code}")
+                                logger.debug(f"No fights found for {boss_name} in report {report_code}")
                                 continue
-                            
+
                             # Process this boss fight
                             try:
                                 trial_report = await self._process_single_fight(
@@ -528,50 +549,18 @@ class TrialScanner:
                                     report_code,
                                     best_fight['id'],
                                     trial_name,
-                                    enc_name
+                                    boss_name
                                 )
                                 if trial_report:
                                     trial_reports.append(trial_report)
-                                    processed_bosses.add(enc_name)
-                            except Exception as e:
-                                logger.error(f"Error processing {enc_name} (fight {best_fight['id']}) in report {report_code}: {e}")
-                                continue
-                        
-                        # Step 2b: Process missing bosses from trial_bosses.json
-                        # This catches intermediate bosses like Spiral Descender that aren't in API encounters
-                        valid_bosses = set(trial_bosses_data.get('trial_bosses', {}).get(trial_name, []))
-                        missing_bosses = valid_bosses - processed_bosses
-                        
-                        if missing_bosses:
-                            logger.info(f"Scanning for {len(missing_bosses)} additional boss(es) not in API encounters: {missing_bosses}")
-                            
-                            for boss_name in missing_bosses:
-                                # Find best fight for this boss
-                                best_fight = self._find_best_fight_for_encounter(
-                                    full_report,
-                                    boss_name
-                                )
-                                
-                                if not best_fight:
-                                    logger.debug(f"No fights found for {boss_name} in report {report_code}")
-                                    continue
-                                
-                                # Process this boss fight
-                                try:
-                                    trial_report = await self._process_single_fight(
-                                        full_report,
-                                        report_code,
-                                        best_fight['id'],
-                                        trial_name,
-                                        boss_name
-                                    )
-                                    if trial_report:
-                                        trial_reports.append(trial_report)
+                                    # Also the name it was published under
+                                    processed_bosses.update((boss_name, trial_report.boss_name))
+                                    if boss_name in extra_bosses:
                                         logger.info(f"✓ Processed additional boss: {boss_name}")
-                                except Exception as e:
-                                    logger.error(f"Error processing {boss_name} (fight {best_fight['id']}) in report {report_code}: {e}")
-                                    continue
-                        
+                            except Exception as e:
+                                logger.error(f"Error processing {boss_name} (fight {best_fight['id']}) in report {report_code}: {e}")
+                                continue
+
                         # Step 2c: Process trash fights from this report
                         logger.info(f"Processing trash fights from report {report_code}")
                         trash_fights = self._get_trash_fights(full_report, trial_name)
@@ -857,8 +846,9 @@ class TrialScanner:
             for build in builds:
                 all_players.extend(build.all_players)
             
-            # Find the best player across all instances
-            best_player = max(all_players, key=lambda p: p.dps)
+            # Find the best player across all instances: the top player of the
+            # build's role by that role's own metric (HPS, CPM or DPS)
+            best_player = select_best_player(all_players)
             
             # Preserve mundus (and masteries) from another instance of the same
             # character in the same report (e.g. the other trash fight) if available
@@ -996,8 +986,10 @@ class TrialScanner:
     ) -> List[CommonBuild]:
         """
         Apply fallback mechanism for roles with insufficient representation.
-        If a fight has < 2 players of a specific role, grab example characters
-        from the highest-ranked report for that fight.
+        If a fight has < 2 players of a specific role, grab up to two example
+        characters, best first by the role's metric, from the highest-ranked
+        report of that fight that has players in the role whose builds the
+        fight does not already list.
         """
         from collections import defaultdict
         
@@ -1016,42 +1008,52 @@ class TrialScanner:
                 if build.best_player:
                     role = build.best_player.role.lower()
                     role_counts[role] += build.count
-            
+
+            # A fight has one page per build slug, so a fallback must not reuse a
+            # slug the fight already lists (e.g. a healer counted in a DPS build
+            # of the same slug) or another fallback's slug
+            taken_slugs = {build.build_slug for build in builds}
+
             # Check if we need fallback for healers or tanks
             for role in ['healer', 'tank']:
                 if role_counts[role] < 2:
                     logger.info(f"Fight {trial_name} - {boss_name} has only {role_counts[role]} {role}s, applying fallback")
-                    
-                    # Find the highest-ranked report for this fight
-                    highest_ranked_report = None
-                    if trial_name in all_reports:
-                        # Sort reports by some ranking criteria (e.g., report code or date)
-                        sorted_reports = sorted(
-                            all_reports[trial_name],
-                            key=lambda r: r.report_code,
-                            reverse=True
-                        )
-                        
-                        # Find the first report that has this boss
-                        for report in sorted_reports:
-                            if report.boss_name == boss_name:
-                                highest_ranked_report = report
-                                break
-                    
-                    if highest_ranked_report:
-                        # Get all players of the missing role from the highest-ranked report
+
+                    # The highest-ranked report of this fight that has players in
+                    # the role whose builds the fight does not list yet.
+                    # scan_all_trials appends each trial's reports in leaderboard
+                    # rank order (get_top_logs order), so it is the first.
+                    source_report, role_players = None, []
+                    for report in all_reports.get(trial_name, []):
+                        if report.boss_name != boss_name:
+                            continue
                         role_players = [
-                            player for player in highest_ranked_report.all_players
-                            if player.role.lower() == role
+                            player for player in report.all_players
+                            if (player.role or "").lower() == role
+                            and player.get_build_slug() not in taken_slugs
                         ]
-                        
                         if role_players:
-                            # Create fallback builds for these players
-                            for player in role_players[:2]:  # Limit to 2 examples
-                                fallback_build = self._create_fallback_build(player, highest_ranked_report)
-                                if fallback_build:
-                                    fallback_builds.append(fallback_build)
-                                    logger.info(f"Added fallback {role} build: {player.character_name}")
+                            source_report = report
+                            break
+
+                    if not source_report:
+                        logger.info(f"No scanned report of {trial_name} - {boss_name} has a {role} with an unlisted build; no fallback")
+                        continue
+
+                    # Up to two examples with different builds, strongest first by
+                    # the role's own metric (HPS or CPM)
+                    added = 0
+                    for player in sorted(role_players, key=role_rank_key):
+                        if added == 2:
+                            break
+                        if player.get_build_slug() in taken_slugs:
+                            continue
+                        fallback_build = self._create_fallback_build(player, source_report)
+                        if fallback_build:
+                            taken_slugs.add(fallback_build.build_slug)
+                            fallback_builds.append(fallback_build)
+                            added += 1
+                            logger.info(f"Added fallback {role} build: {player.character_name}")
         
         # Combine original builds with fallback builds
         all_builds = consolidated_builds + fallback_builds
@@ -1068,15 +1070,9 @@ class TrialScanner:
             # Generate build slug for this player
             build_slug = player.get_build_slug()
             
-            # Convert sets_equipped dict to list format for CommonBuild
-            sets_list = []
-            if player.sets_equipped:
-                # Get the two most common sets (same logic as in _create_common_build)
-                sorted_sets = sorted(player.sets_equipped.items(), key=lambda x: x[1], reverse=True)
-                for set_name, count in sorted_sets[:2]:
-                    if count >= 2:  # MINIMUM_SET_PIECES from BuildAnalyzer
-                        sets_list.append(set_name)
-            
+            # The same signature sets a normal build of this player would list
+            sets_list = BuildAnalyzer.signature_sets(player)
+
             # Create a CommonBuild with count=1 to indicate it's a fallback
             fallback_build = CommonBuild(
                 build_slug=build_slug,

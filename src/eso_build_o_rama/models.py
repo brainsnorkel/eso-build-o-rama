@@ -252,6 +252,36 @@ class PlayerBuild:
         return f"{subclass_slug}-{'-'.join(set_slugs)}"
 
 
+# PlayerBuild field holding each role's primary metric (see get_primary_metric).
+ROLE_METRIC_FIELD = {"healer": "healing", "tank": "crowd_control"}
+
+
+def role_rank_key(player: PlayerBuild) -> tuple:
+    """Sort key putting the stronger of two same-role players first.
+
+    Ranks by the role's primary metric (HPS for healers, CPM for tanks, DPS
+    for everyone else), then by DPS, then by character name, so ties resolve
+    the same way on every run. A healer or tank without their own figure ranks
+    below one who has it, instead of being compared on DPS.
+    """
+    metric = getattr(player, ROLE_METRIC_FIELD.get((player.role or "").lower(), "dps")) or 0
+    return (-metric, -(player.dps or 0), player.character_name or "")
+
+
+def select_best_player(players: List[PlayerBuild]) -> Optional[PlayerBuild]:
+    """A build's best (model) player, whom its pages, social card and mundus query describe.
+
+    The build's role is its highest-DPS player's role, the rule builds have
+    always been classified by, so no build changes role or threshold. The
+    best player is the top player of that role by role_rank_key. None when
+    there are no players.
+    """
+    if not players:
+        return None
+    role = (max(players, key=lambda p: p.dps or 0).role or "").lower()
+    return min((p for p in players if (p.role or "").lower() == role), key=role_rank_key)
+
+
 def countable_players(build) -> list:
     """build.all_players if it is the whole list, else []. A list whose length
     differs from build.count (players that failed to load, a trimmed fixture)

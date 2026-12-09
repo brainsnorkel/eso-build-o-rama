@@ -69,9 +69,9 @@ jobs:
             # runs). Keying off the hour alone is immune to minute-level jitter:
             # a run delayed from :04 to :58 stays in the same hour -> same trial.
             #
-            # 14 does not divide 24, so the index drifts one hour per day and
-            # every trial gets full coverage over time. A dropped run only skips
-            # that trial for one cycle and self-corrects next time.
+            # The hour restarts at 0 each day, so the mapping is the same every
+            # day: indices 0-9 run twice (UTC hours 0-9 and 14-23), 10-13 once
+            # (hours 10-13). A dropped run only skips that trial until its next slot.
 
             CURRENT_HOUR=$(date -u +%H | sed 's/^0*//' || echo "0")
 

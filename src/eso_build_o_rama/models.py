@@ -515,5 +515,5 @@ class TrialReport:
     tank_players: int = 0
     
     def get_unique_builds(self) -> List[CommonBuild]:
-        """Get builds that meet the role-based occurrence threshold (3+ for tank/healer, 5+ for DPS)."""
+        """Get builds that meet the role-based threshold on entries (count): 2+ for tank/healer, 5+ for DPS."""
         return [build for build in self.common_builds if build.meets_threshold()]

@@ -128,6 +128,19 @@ It fails (and nothing is deployed, so the live site stays as it was) when:
 - the update the run generated has no `index.html`, `sitemap.xml` or readable
   `builds.json` with trials, or a sitemap URL has no file (a page that failed to render).
 
+One build page that fails to render is still listed in the sitemap, so the guard
+blocks every deploy until that page is fixed. This is on purpose: the live site
+keeps its last good version.
+
+New updates: the first run of a new update (bootstrap seeds an empty `builds.json`)
+deploys only if its trial has publishable builds, since the guard needs the update's
+index, sitemap and at least one trial; otherwise the next run tries again.
+`deploy_only` deploys the committed `output/` as it is, and passes only if the
+committed `output/index.html` redirects to `active_update` and that update's
+`index.html` is committed. The current update's pages are built by CI and never
+committed, so `deploy_only` is refused while `active_update` is the current update;
+use a scan run (`gh workflow run "Generate ESO Builds (Staggered)" -f trial_id=N`).
+
 Pages without a social card file only produce a warning annotation. The script
 uses the standard library only, so it also runs in `deploy_only` mode, where
 `--current-prefix` is empty and only the root redirect is checked. Run it locally

@@ -122,11 +122,11 @@ The fix will be validated by:
 1. Monitoring GitHub Actions deployments for mundus presence in logs
 2. Checking deployed pages for mundus display
 3. Verifying builds.json contains mundus after scans
-4. Confirming old trials get mundus as they're re-scanned by the 14-hour cycle
+4. Confirming old trials get mundus as they're re-scanned by the hourly schedule
 
 ## Timeline
 
-As trials are re-scanned by the automated 14-hour cycle, all builds will eventually have mundus data. The full cycle will complete in 14 hours.
+As trials are re-scanned by the hourly schedule, all builds will eventually have mundus data. Every trial is re-scanned at least once a day.
 
 ## Commit
 

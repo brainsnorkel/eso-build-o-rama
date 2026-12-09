@@ -218,7 +218,7 @@
     <div class="card-head">
         <div>
             <h1 id="trial-title">{{ trial_name }}</h1>
-            <p class="muted">{% if is_top_builds %}The most common builds by role{% if top_builds_scope %}, {{ top_builds_scope }}{% endif %}{% else %}Common builds from top-performing players across all boss encounters{% endif %}</p>
+            <p class="muted">{% if is_top_builds %}The most common builds by role{% if top_builds_scope %}, {{ top_builds_scope }}{% endif %}{% else %}Common builds from top-performing players across all boss encounters{% if trash_sections %} and trash{% endif %}{% endif %}</p>
             {%- if has_padded %}
             {{ m.padded_legend('legend') }}
             {%- endif %}

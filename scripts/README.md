@@ -147,6 +147,48 @@ uses the standard library only, so it also runs in `deploy_only` mode, where
 on a dev build with `python3 scripts/predeploy_guard.py output-dev --current-prefix u51`
 (the root files exist there only after a full run).
 
+## Archived updates: `regenerate_archive.py`
+
+Re-renders an archived update's pages (`output/<prefix>/`) from its committed
+`builds.json`, the way `main.py --regenerate-only` does: the Top Builds and
+aggregated build pages, home, about, Build Finder, trial pages, the CSV downloads
+the pages link to, build pages, `sitemap.xml`, `robots.txt` and the social cards.
+It never writes the root pages (`output/index.html`, `updates.html`,
+`sitemap-index.xml`, `robots.txt`); CI regenerates those. It runs from any branch
+or worktree, always writes `https://esobuild.com/<prefix>/` URLs, needs no ESO Logs
+credentials and makes no network calls.
+
+```bash
+python3 scripts/regenerate_archive.py u50 --clean
+python3 scripts/regenerate_archive.py u50 --clean --output-root /tmp/try   # renders /tmp/try/u50/
+```
+
+- `--clean` deletes the top-level `*.html` files in `<output-root>/<prefix>/`
+  first (regular files only, symlinks are left alone), so pages that `builds.json`
+  no longer produces disappear. `builds.json`, CSVs, `static/`, `cards/` and
+  anything else stay.
+- Refuses (exit 2, nothing written or deleted) if the prefix is not in
+  `data/update_config.json`, its status is not `archived`, it is `current_update`
+  (an archived `active_update` is fine: that is the soft launch of an update flip),
+  the output path contains `dev` (development mode), or
+  `<output-root>/<prefix>/builds.json` is missing, a symlink, unreadable or holds
+  no readable build. Inside the repo the `dev` check looks only at the path below
+  the repo root, as `main.py`'s `output/<prefix>` does, so a checkout under a
+  directory such as `~/development` is fine; an `--output-root` outside the
+  repo is checked whole.
+- Exits 1 if an error is logged while rendering (a page that failed to render),
+  the render writes no pages, `sitemap.xml` lists a page that is not there, a
+  page's canonical is not `https://esobuild.com/<prefix>/<file>`, or a page links
+  a CSV that was not written. Without `--clean`, pages left from an earlier run
+  are kept, reported, and checked too. It logs how many pages it removed and
+  wrote.
+- Archived pages say "archived" in the header, and their footer and Top Builds tile
+  show the freeze date (the latest `last_updated` in `builds.json`) instead of the
+  render time.
+
+Freezing an update at a flip: `docs/UPDATE_FLIP.md` step 2.
+Tests: `python3 -m pytest tests/test_archives.py -q`
+
 ## Troubleshooting
 
 ### "No module named 'bs4'"

@@ -1004,7 +1004,7 @@
         <div class="container">
             <div class="site-brand">
                 <p class="site-title"><a href="index.html">ESO Meta Build Explorer</a>{% if is_develop %} <span class="dev-badge">DEV</span>{% endif %}</p>
-                <p class="subtitle">Top ESO trial builds from ESO Logs <span class="subtitle-sep">· </span><span class="subtitle-meta">{% if update_label %}{{ update_label }} · {% endif %}updated daily</span></p>
+                <p class="subtitle">Top ESO trial builds from ESO Logs <span class="subtitle-sep">· </span><span class="subtitle-meta">{% if update_label %}{{ update_label }} · {% endif %}{% if archived %}archived{% else %}updated daily{% endif %}</span></p>
             </div>
             <nav class="site-nav header-nav" aria-label="Site">
                 {% if updates_page_url %}<a href="{{ updates_page_url }}">Other updates</a>{% endif %}
@@ -1023,7 +1023,7 @@
             <div class="credits">
                 <p>
                     © 2025 <a href="https://github.com/brainsnorkel" target="_blank" rel="noopener noreferrer">@brainsnorkel<span class="sr-only"> (opens in new tab)</span></a>
-                    Updated <span id="generated-timestamp" data-utc="{{ generated_date }}">{{ generated_date }}</span> |
+                    {% if archived %}Archived. Last updated{% else %}Updated{% endif %} <span id="generated-timestamp" data-utc="{{ generated_date }}">{{ generated_date }}</span> |
                     Version {{ app_version|default('1.0.0') }}{% if update_label %} | {{ update_label }}{% endif %} |
                     Source & Issues: <a href="https://github.com/brainsnorkel/eso-build-o-rama/issues" target="_blank" rel="noopener noreferrer">github<span class="sr-only"> (opens in new tab)</span></a> |
                     {% if updates_page_url %}<a href="{{ updates_page_url }}">View other game updates</a> | {% endif %}

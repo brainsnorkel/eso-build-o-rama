@@ -70,7 +70,12 @@ class PageGenerator:
         self.project_root = Path(__file__).parent.parent.parent
 
         # Detect if this is development mode based on output directory
-        self.is_develop = "dev" in str(output_dir).lower()
+        self.is_develop = self.is_dev_output(output_dir)
+
+        # An archived update (status "archived" in update_config.json) is frozen:
+        # its pages say so and show its freeze date instead of the render time.
+        self.archived = self.update_status(update_prefix) == "archived"
+        self._frozen_at: Optional[str] = None
 
         # Load boss order from trial_bosses.json
         self.boss_order = self._load_boss_order()
@@ -127,8 +132,60 @@ class PageGenerator:
         if self.update_prefix:
             ctx["update_prefix"] = self.update_prefix
             ctx["updates_page_url"] = "../updates.html"
+        if self.archived:
+            ctx["archived"] = True
+            ctx["generated_date"] = self.frozen_at() or ctx["generated_date"]
         ctx["site_root_url"] = self._site_root() + "/"  # base.html's WebSite JSON-LD
         return ctx
+
+    @staticmethod
+    def is_dev_output(output_dir) -> bool:
+        """Development mode (github.io URLs, [DEV] titles): 'dev' in the output path."""
+        return "dev" in str(output_dir).lower()
+
+    @classmethod
+    def update_status(cls, update_prefix: str) -> str:
+        """The status ("active", "archived", ...) in data/update_config.json of the
+        update whose key or path_prefix is update_prefix; "" if none."""
+        if not update_prefix:
+            return ""
+        config_file = Path(__file__).parent.parent.parent / "data" / "update_config.json"
+        try:
+            updates = json.loads(config_file.read_text(encoding="utf-8")).get("updates", {})
+        except (OSError, ValueError, AttributeError) as e:
+            logger.warning(f"Could not read {config_file}: {e}")
+            return ""
+        for key, info in updates.items():
+            if update_prefix in (key, info.get("path_prefix")):
+                return str(info.get("status", ""))
+        return ""
+
+    @staticmethod
+    def latest_last_updated(trials: Dict[str, Any]) -> Optional[str]:
+        """The latest trial last_updated in a builds.json 'trials' mapping, as UTC
+        '%Y-%m-%dT%H:%M:%SZ' (the generated_date format the data-utc scripts read);
+        None if no trial has a readable one."""
+        latest = None
+        for trial in (trials or {}).values():
+            try:
+                when = datetime.fromisoformat(str(trial.get("last_updated")))
+            except (AttributeError, TypeError, ValueError):
+                continue
+            when = when.replace(tzinfo=timezone.utc) if when.tzinfo is None else when.astimezone(timezone.utc)
+            latest = when if latest is None or when > latest else latest
+        return latest.strftime("%Y-%m-%dT%H:%M:%SZ") if latest else None
+
+    def frozen_at(self) -> Optional[str]:
+        """An archived update's freeze date: the latest last_updated in its
+        output_dir/builds.json (read once); None if there is none."""
+        if self._frozen_at is None:
+            try:
+                data = json.loads((self.output_dir / "builds.json").read_text(encoding="utf-8"))
+                self._frozen_at = self.latest_last_updated(data.get("trials")) or ""
+            except (OSError, ValueError, AttributeError) as e:
+                logger.warning(f"No freeze date for archived {self.update_prefix}: {e}")
+                self._frozen_at = ""
+        return self._frozen_at or None
 
     def _site_root(self) -> str:
         """The site's absolute root URL, no update prefix and no trailing slash:
@@ -927,6 +984,8 @@ class PageGenerator:
 
         # Current timestamp for lastmod
         lastmod = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        # An archived update's pages change only when it is regenerated
+        changefreq = (lambda usual: "yearly") if self.archived else (lambda usual: usual)
 
         # Add home page
         xml_lines.extend(
@@ -934,7 +993,7 @@ class PageGenerator:
                 "  <url>",
                 f"    <loc>{xml_escape(self._page_url(self.HOME_FILE))}</loc>",
                 f"    <lastmod>{lastmod}</lastmod>",
-                "    <changefreq>daily</changefreq>",
+                f"    <changefreq>{changefreq('daily')}</changefreq>",
                 "    <priority>1.0</priority>",
                 "  </url>",
             ]
@@ -946,7 +1005,7 @@ class PageGenerator:
                 "  <url>",
                 f"    <loc>{xml_escape(self._page_url(self.ABOUT_FILE))}</loc>",
                 f"    <lastmod>{lastmod}</lastmod>",
-                "    <changefreq>monthly</changefreq>",
+                f"    <changefreq>{changefreq('monthly')}</changefreq>",
                 "    <priority>0.5</priority>",
                 "  </url>",
             ]
@@ -958,7 +1017,7 @@ class PageGenerator:
                 "  <url>",
                 f"    <loc>{xml_escape(self._page_url(self.TOP_BUILDS_FILE))}</loc>",
                 f"    <lastmod>{lastmod}</lastmod>",
-                "    <changefreq>daily</changefreq>",
+                f"    <changefreq>{changefreq('daily')}</changefreq>",
                 "    <priority>0.9</priority>",
                 "  </url>",
             ]
@@ -971,7 +1030,7 @@ class PageGenerator:
                     "  <url>",
                     f"    <loc>{xml_escape(self._page_url(self.FINDER_FILE))}</loc>",
                     f"    <lastmod>{lastmod}</lastmod>",
-                    "    <changefreq>daily</changefreq>",
+                    f"    <changefreq>{changefreq('daily')}</changefreq>",
                     "    <priority>0.8</priority>",
                     "  </url>",
                 ]
@@ -984,7 +1043,7 @@ class PageGenerator:
                     "  <url>",
                     f"    <loc>{xml_escape(self._page_url(self.trial_page_filename(trial_name)))}</loc>",
                     f"    <lastmod>{lastmod}</lastmod>",
-                    "    <changefreq>weekly</changefreq>",
+                    f"    <changefreq>{changefreq('weekly')}</changefreq>",
                     "    <priority>0.8</priority>",
                     "  </url>",
                 ]
@@ -999,7 +1058,7 @@ class PageGenerator:
                     "  <url>",
                     f"    <loc>{xml_escape(self._page_url(filename))}</loc>",
                     f"    <lastmod>{lastmod}</lastmod>",
-                    "    <changefreq>weekly</changefreq>",
+                    f"    <changefreq>{changefreq('weekly')}</changefreq>",
                     "    <priority>0.6</priority>",
                     "  </url>",
                 ]

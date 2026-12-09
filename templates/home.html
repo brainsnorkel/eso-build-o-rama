@@ -2,7 +2,7 @@
 
 {% block title %}ESOBuild.com - Elder Scrolls Online Trial Builds & Gear Sets{% if is_develop %} [DEV]{% endif %}{% endblock %}
 
-{% block meta_description %}Discover the best ESO builds from top-performing players derived from real log data. Complete trial builds, gear sets, abilities, and strategies for all Elder Scrolls Online trials based on real ESO Logs data. DPS, tank, and healer builds updated daily.{% endblock %}
+{% block meta_description %}Discover the best ESO builds from top-performing players derived from real log data. Complete trial builds, gear sets, abilities, and strategies for all Elder Scrolls Online trials based on real ESO Logs data. {% if archived %}DPS, tank, and healer builds from {{ update_label or "an archived update" }}.{% else %}DPS, tank, and healer builds updated daily.{% endif %}{% endblock %}
 
 {% block keywords %}ESO builds, Elder Scrolls Online builds, ESO trial builds, ESO gear sets, ESO meta builds, ESO Logs, ESO PvE builds, ESO DPS builds, ESO tank builds, ESO healer builds, ESO endgame builds, best ESO builds{% endblock %}
 
@@ -210,8 +210,8 @@
         </div>
         {% else %}
         <div class="tile-body" id="{{ tid }}-body">
-            <p class="tile-empty">No leaderboard data (yet)<br>
-            Check back soon</p>
+            <p class="tile-empty">{% if archived %}No leaderboard data for {{ update_label or "this update" }}{% else %}No leaderboard data (yet)<br>
+            Check back soon{% endif %}</p>
         </div>
         {% endif %}
     </a>

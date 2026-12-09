@@ -662,14 +662,19 @@
         }
 
         /* "worn by N of M" (and a 2-piece "· K wear <set>") in the build page Sets
-           fact. No-break spaces join "worn by", "N of M ·" and "K wear"; it wraps
-           at the other spaces, so large text in a narrow Sets box never pushes
-           the page sideways. */
+           fact. No-break spaces join "worn by" and "N of M ·"; it wraps at the
+           other spaces, so large text in a narrow Sets box never pushes the
+           page sideways. */
         .mythic-share,
         .set-share {
             font-size: 0.8125rem;
             font-weight: 400;
             color: var(--text-muted);
+        }
+
+        /* "K wear <set>" wraps as a unit: no line starts with the set */
+        .set-share-note {
+            display: inline-block;
         }
 
         /* Piece count after a set name (build page Sets fact) */

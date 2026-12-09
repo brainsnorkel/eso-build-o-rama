@@ -157,11 +157,14 @@
             .build-head h1 {
                 font-size: 1.375rem;
             }
+            {#- Per-boss pages only: Top Builds pages list no 2-piece sets and keep their grid #}
+            {%- if not is_aggregated %}
 
             /* Sets, the longest fact, gets a row, not a ~147px column */
             .build-head .info-sets {
                 grid-column: 1 / -1;
             }
+            {%- endif %}
 
             /* The slot names each gear card, so it needs no label */
             .gear-table td[data-label="Slot"] {

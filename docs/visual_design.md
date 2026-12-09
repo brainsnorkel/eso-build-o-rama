@@ -160,15 +160,20 @@ title. Contrast ratios for every pair are in `color_contrast_verification.md`.
     "worn by N of M", counted as the mythic's (each player once, a player counting
     if any of their entries wears the set complete; M is 2 or more). One-player
     builds and lists that cannot be counted show the line without a share.
-  - Leader note: when strictly more of the build's other players in the model's
-    role wear a rival set complete in the same slots (monster; weapons on the same
-    bars) than wear the model's, the share goes on "· K wear <set>", K counting
-    every other player of the build who wears it: "Crushing Wall Arena worn by 8
-    of 22 · 13 wear Merciless Charge". The rival is plain text, so a line has one
-    link; ties go to the alphabetically first name. A player who wore both sets
-    counts for each, so N + K can exceed M.
-  - No-break spaces join "worn by", "N of M ·" and "K wear", so no line starts
-    with the "·"; the line wraps at its other spaces.
+  - Leader note: a rival is a set the model's own entry does not wear. When more
+    of the build's other players in the model's role wear a rival complete in the
+    same slots (monster; weapons on the same bars) than N, the number of players
+    who wear the model's set (the model included, any role), the share goes on
+    "· K wear <set>". It names the rival most of those players wear (ties go to
+    the alphabetically first name), and K counts every other player of the build
+    who wears it, in any entry or role: "Crushing Wall Arena worn by 8 of 22 · 13
+    wear Merciless Charge". The rival is plain text, so a line has one link. A
+    player who wore both sets counts for each, so N + K can exceed M.
+  - No-break spaces join "worn by" and "N of M ·", so no line starts with the
+    "·". The note "K wear <set>" is an inline-block (`.set-share-note`): it moves
+    to the next line whole, since a rival's name (or half of it) at the start of
+    a line reads as one more set, and wraps inside itself only when wider than
+    the line. The line wraps at its other spaces.
 - **Player** (`m.player_cell`): `.player-handle` (600, `--text`) above
   `.player-char` (0.8125rem, muted). An anonymous player ('nil' or empty handle)
   shows only the character name, in the handle style.
@@ -206,10 +211,11 @@ title. Contrast ratios for every pair are in `color_contrast_verification.md`.
   - **Facts grid**: Model player, Class, Mundus and Sets. It keeps the
     `.info-box`/`.label`/`.value` classes. Two equal columns from 769px (four would
     squeeze handles until they break mid-word); four from 1024px, at 1 : 1 : 1 : 1.6.
-    At 768px and below, Sets (the longest fact) takes a row of its own
-    (`grid-column: 1 / -1`) under the other three. The cell beside Mundus (2
-    columns, phones) or after it (4 columns, about 690-768px) stays empty; facts
-    have no border or background, so it reads as space.
+    On per-boss build pages at 768px and below, Sets (the longest fact) takes a
+    row of its own (`grid-column: 1 / -1`) under the other three. The cell beside
+    Mundus (2 columns, phones) or after it (4 columns, about 690-768px) stays
+    empty; facts have no border or background, so it reads as space. Top Builds
+    build pages list no 2-piece sets and keep the grid.
   - **Class fact**: the base class as the value, then detail lines:
     - The first is "+Line" for each borrowed line, "Pure class", "One line not
       detected" / "Two lines not detected" / "No class lines detected" (muted), or
@@ -265,8 +271,8 @@ Desktop is the default. The `min-width: 1024px` queries are for the artwork pane
     `--control-border` outline.
   - Other content links in cells and facts get 4px vertical padding, which gives
     targets of 24px or more.
-- **Grids**: ability tiles use 3 columns; facts use `minmax(140px, 1fr)`, with the
-  build page's Sets fact across the whole row.
+- **Grids**: ability tiles use 3 columns; facts use `minmax(140px, 1fr)`, with a
+  per-boss build page's Sets fact across the whole row.
 
 ## Social cards
 

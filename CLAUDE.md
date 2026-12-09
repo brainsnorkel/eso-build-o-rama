@@ -418,7 +418,7 @@ Templates use these helpers instead of formatting raw data themselves:
 - **Filters** (`page_generator.py`):
   - `mythic_set(player)`: the mythic name, or None.
   - `mythic_share(build)`: `{name, worn_by, total}`. `total` is `share_total(build)`, so `worn_by`/`total` are None for aggregated builds, an empty player list, one shorter than `count`, or a build with fewer than 2 different players (the one-player rule: no "worn by 1 of 1" on build pages, trial tables, the Build Finder or cards); templates must not compute their own count.
-  - `two_piece_share(build)`: the build page Sets fact's 2-piece lines, one `{name, kind, worn_by, total, leader_name, leader_worn_by}` per complete 2-piece set of the model player (`GameData.complete_two_piece_sets`, in its order: Monster, Arena, 2-piece), leaving out a set already listed as a signature set. `[]` for aggregated (Top Builds) builds and without game data. Counted as `mythic_share` counts: players once by `identity_key`, a player wearing the set complete in any entry, `total` from `share_total` (so counts and leader are None for one-player builds and lists that cannot be counted). `leader_name` is a rival set that more of the other players in the model's role wear complete in the same slots than `worn_by`, and `leader_worn_by` counts every other player of the build who wears it ("· 13 wear Merciless Charge"; rule: `docs/COMPLETE_2PC_SETS_PLAN.md` §4.3). It never raises: an error logs one ERROR naming the page and gives `[]`, so the page is still written. Only the build page Sets fact shows the lines (`m.set_list(..., two_piece=...)`).
+  - `two_piece_share(build)`: the build page Sets fact's 2-piece lines, one `{name, kind, worn_by, total, leader_name, leader_worn_by}` per complete 2-piece set of the model player (`GameData.complete_two_piece_sets`, in its order: Monster, Arena, 2-piece, then name), leaving out a set already listed as a signature set. `[]` for aggregated (Top Builds) builds and without game data. Counted as `mythic_share` counts: players once by `identity_key`, a player wearing the set complete in any entry, `total` from `share_total` (so counts and leader are None for one-player builds and lists that cannot be counted). `leader_name` is the rival (a set the model's own entry does not wear) that most other players in the model's role wear complete in the same slots, shown only when that count exceeds `worn_by` (ties: first name alphabetically), and `leader_worn_by` counts every other player of the build who wears it ("· 13 wear Merciless Charge"; rule: `docs/COMPLETE_2PC_SETS_PLAN.md` §4.3). It never raises: an error logs one ERROR naming the page and gives `[]`, so the page is still written. Only the build page Sets fact shows the lines (`m.set_list(..., two_piece=...)`).
   - `frequency(build)`: `{entries, players, reports}` for a table's Frequency cell.
   - `slot_label`: `ring1` → `Ring 1`.
   - `boss_anchor`: the boss card id on the trial page.
@@ -455,7 +455,7 @@ Desktop styles are the default. The `min-width: 1024px` queries are for artwork 
 - **≤768px**:
   - Tables become one card per row. The `td::before` label comes from `data-label`, so every `td` needs one.
   - Ability tiles use 3 columns (2 at ≤360px).
-  - The build page's Sets fact takes the whole facts row.
+  - A per-boss build page's Sets fact takes the whole facts row (Top Builds build pages keep the grid).
   - Action links and buttons are 44px tall; content links are 24px or more.
 
 ## Performance Metrics

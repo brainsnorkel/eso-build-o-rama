@@ -358,7 +358,8 @@ def _two_piece_problems(r: Rendered, scope, build: CommonBuild, where: str) -> L
     the set's ESO-Hub link with its new-tab note (the line's only link), &nbsp;,
     the kind tag and no piece count. When the filter has counts, a visible
     "worn by N of M" follows, then "· K wear <set>" when it names a leader: the
-    "·" is aria-hidden and a screen reader gets "; K wear <set>". Without counts
+    "·" is aria-hidden and a screen reader gets "; K wear <set>", and "K wear
+    <set>" is one span.set-share-note, so it wraps as a unit. Without counts
     (one player, a list that cannot be counted) there is no share in any form.
     """
     expected = r.f("two_piece_share")(build)
@@ -404,6 +405,11 @@ def _two_piece_problems(r: Rendered, scope, build: CommonBuild, where: str) -> L
             problems.append(f"{where}: {name} aria-hidden parts {aria_hidden} != {hidden}")
         if share and len(li.select("span.set-share")) != 1:
             problems.append(f"{where}: {name} share is not one span.set-share")
+        # The rival's name never starts a line on its own (it would read as one more set)
+        notes = [_text(note) for note in li.select("span.set-share > span.set-share-note")]
+        want_notes = [f"{want['leader_worn_by']} wear {want['leader_name']}"] if hidden else []
+        if notes != want_notes or len(li.select(".set-share-note")) != len(want_notes):
+            problems.append(f"{where}: {name} note spans {notes} != {want_notes}")
     return problems
 
 
@@ -892,6 +898,8 @@ def test_one_player_builds_show_no_mythic_share(rendered):
             continue
         problems += _mythic_problems(r, sets[0], b, f"{filename} Sets", share_visible=True)
     assert not problems, _report(problems)
+    assert r.name in ONE_PLAYER_MYTHIC_SHARES, \
+        f"no one-player share pin for {r.name} (docs/UPDATE_FLIP.md step 2); measured {suppressed}"
     assert suppressed == ONE_PLAYER_MYTHIC_SHARES[r.name]
 
 
@@ -904,7 +912,9 @@ def test_one_player_builds_show_no_mythic_share(rendered):
 # and the items without a share. Three pages are shared by two builds (bead 58f)
 # and show the one written last, a one-player tank build, so u49's pages lack a
 # 5-player DPS build's line and u50's two 2-player DPS builds' lines. A change
-# to output/uNN/builds.json or a new game bundle moves the pins (§6.7).
+# to output/uNN/builds.json or a new game bundle moves the pins (§6.7). A newly
+# frozen archive needs an entry here and in TWO_PIECE_EXACT_LINES ({} will do
+# there); the failure prints the measured values.
 TWO_PIECE_PINS = {
     "fixture": dict(builds=6, lines=7, tags=(6, 1, 0), notes=0, suppressed=0,
                     pages=6, items=7, page_notes=0, page_suppressed=0),
@@ -972,6 +982,7 @@ def test_two_piece_lines_on_every_build_page(rendered):
     assert not problems, _report(problems)
     measured["tags"] = (tags["Arena"], tags["Monster"], tags["2-piece"])
     assert set(tags) <= {"Arena", "Monster", "2-piece"}, tags
+    assert r.name in TWO_PIECE_PINS, f"no 2-piece pins for {r.name} (docs/UPDATE_FLIP.md step 2); measured {measured}"
     assert measured == TWO_PIECE_PINS[r.name]
 
 
@@ -1085,6 +1096,8 @@ TWO_PIECE_EXACT_LINES = {
 def test_two_piece_exact_lines(rendered):
     r = rendered
     problems = []
+    assert r.name in TWO_PIECE_EXACT_LINES, \
+        f"no exact 2-piece lines for {r.name} (docs/UPDATE_FLIP.md step 2): add an entry, {{}} if none is pinned"
     for filename, want in sorted(TWO_PIECE_EXACT_LINES[r.name].items()):
         _labels, fact = _facts(r, filename)
         shown = [_text(li, visible=True) for li in fact.select("li.set-2pc-item")] if fact else None
@@ -1257,17 +1270,37 @@ def _media_blocks(css: str, query: str) -> List[str]:
     return blocks
 
 
+def _page_css(path: Path) -> str:
+    """A page's inline CSS, comments removed."""
+    html = path.read_text(encoding="utf-8")
+    return re.sub(r"/\*.*?\*/", "", "".join(re.findall(r"<style>(.*?)</style>", html, re.DOTALL)), flags=re.DOTALL)
+
+
 def test_sets_fact_spans_the_facts_row_up_to_768px(fixture_render):
-    """At 768px and narrower the Sets fact, the longest (2-piece lines and their
-    notes), takes the whole facts row instead of one ~147px column; wider
-    screens keep their 2- and 4-column grids."""
-    html = (fixture_render.out / sorted(FIXTURE_PAGES)[0]).read_text(encoding="utf-8")
-    css = re.sub(r"/\*.*?\*/", "", "".join(re.findall(r"<style>(.*?)</style>", html, re.DOTALL)), flags=re.DOTALL)
+    """At 768px and narrower a per-boss build page's Sets fact, the longest
+    (2-piece lines and their notes), takes the whole facts row instead of one
+    ~147px column; wider screens keep their 2- and 4-column grids. Top Builds
+    build pages list no 2-piece sets and keep their grid."""
+    css = _page_css(fixture_render.out / sorted(FIXTURE_PAGES)[0])
     rule = re.compile(r"\.build-head \.info-sets\s*\{\s*grid-column:\s*1 / -1;\s*\}")
+    spans = re.compile(r"\.info-sets\b[^{]*\{[^}]*grid-column")
     phones = _media_blocks(css, "(max-width: 768px)")
     assert [len(rule.findall(block)) for block in phones].count(1) == 1, phones
     assert len(rule.findall(css)) == 1
-    assert len(re.findall(r"\.info-sets\b[^{]*\{[^}]*grid-column", css)) == 1
+    assert len(spans.findall(css)) == 1
+    tldr = sorted(fixture_render.tldr_pages)
+    assert tldr and not [name for name in tldr if spans.search(_page_css(fixture_render.out / name))]
+
+
+def test_a_leader_note_wraps_as_one_unit(fixture_render):
+    """The note "13 wear Merciless Charge" (span.set-share-note, checked by
+    _two_piece_problems) is an inline-block: it moves to the next line whole
+    instead of leaving the rival's name, or half of it, at the start of a line,
+    where it reads as one more set, and wraps inside itself only when wider
+    than the line, so it never pushes the page sideways."""
+    css = _page_css(fixture_render.out / sorted(FIXTURE_PAGES)[0])
+    rules = [" ".join(body.split()) for body in re.findall(r"\.set-share-note\s*\{([^}]*)\}", css)]
+    assert rules == ["display: inline-block;"]
 
 
 ABOUT_TWO_PIECE = (

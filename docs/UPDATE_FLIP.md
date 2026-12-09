@@ -75,6 +75,7 @@ grep -L 'rel="canonical" href="https://esobuild.com/u50/' output/u50/*.html | wc
 grep -l 'brainsnorkel.github.io\|\[DEV\]' output/u50/*.html | wc -l  # must be 0
 git add output/u50 && git add -f output/u50/builds.json output/u50/*.csv
 git status --short -- output/index.html output/updates.html output/sitemap-index.xml output/robots.txt   # must be empty
+# add u50 to the tests and pin its counts (end of this step), then git add those test files
 git commit -m "feat(u50): freeze Update 50 archive"
 ```
 
@@ -83,6 +84,13 @@ git commit -m "feat(u50): freeze Update 50 archive"
 and `cards/` stay. The pages of an archived update say "archived" and show its
 freeze date (the latest `last_updated` in its `builds.json`) instead of the
 render time. The same command re-renders an archive after template changes.
+That changes the archive's pins in the URL contract (`URL_CONTRACT`,
+`tests/test_page_render.py`): a re-rendered u48 or u49 gains
+`build-finder.html`. u48 also needs `--clean`: 164 of its committed pages come
+from earlier renders, and the script rejects their canonicals, which lack
+`/u48/`. `--clean` deletes those 149 build and 15 tldr pages, which are still
+served (though not in its sitemap). Update the pins in the same commit, and
+only once those removals are intended.
 
 `.gitignore` excludes `*.json` and `*.csv`, so `builds.json` and the CSV
 downloads must be force-added or the live `/u50/builds.json` goes 404 on the
@@ -92,6 +100,22 @@ and `cards/` (one social card per page, ~50 MB), which the pages' og:image
 URLs point to, so it must be committed with them. The pages reference
 `static/...` relative to the prefix, so the per-update static copy is
 required.
+
+The freeze commit also adds the archive to the tests that hold frozen archives
+to their URLs and data. Before committing, add the prefix to `ARCHIVES`
+(`tests/test_page_render.py`) and its `builds.json` to `STORED_DATA`
+(`tests/test_display_helpers.py`), then run
+`python3 -m pytest -q tests --ignore=tests/exploration`. The new archive
+then fails on its missing pins: its URL contract (`URL_CONTRACT`,
+`tests/test_page_render.py`), its complete 2-piece set counts (`RECONCILIATION`,
+`tests/test_game_data.py`, which finds archived updates in the config by
+itself) and any other per-archive counts. Take the values from the failures:
+the failing tests are the reference. The research scripts in the reproduce
+block (§6.8) of `docs/COMPLETE_2PC_SETS_PLAN.md` are an optional cross-check:
+they are not in the repo, and only the owner's machine has them (in the
+gitignored `.omc/research/2pc-sets/`). `final_rule.py` alone gives neither the
+URL-contract counts nor the role-gated leader notes. Commit the test files with
+the archive and run the suite again before pushing.
 
 ## 3. Flip the config (soft launch)
 

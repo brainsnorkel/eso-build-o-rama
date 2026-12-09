@@ -26,6 +26,7 @@ elements (see _text), so words glued together by the markup fail the checks.
 
 import collections
 import copy
+import html
 import json
 import logging
 import re
@@ -1735,3 +1736,83 @@ def test_json_ld_keeps_hostile_names_inside_its_script(fixture_render, tmp_path)
     for value in (f"Boss {HOSTILE}", f"Set {HOSTILE} Gear Set", f"Mundus {HOSTILE} Mundus Stone"):
         assert value in decoded
     assert any(f"Skill {HOSTILE}" in s for s in decoded)
+
+
+# --- tests: the archive URL contract ----------------------------------------
+#
+# Complete 2-piece sets are display-only (bead eso-build-o-rama-yzl, identity
+# guard (b); the other three are in test_game_data.py): no change may move a frozen
+# archive's URLs. Each archive's committed sitemap and pages are held against a
+# render of its builds.json today, which also runs the Top Builds key on the
+# archive's builds (the tldr-* pages).
+
+LOC_RE = re.compile(r"<loc>(.*?)</loc>")
+# Per archive: committed and rendered sitemap <loc>s (all, distinct); the rendered
+# locs the committed sitemap lacks (u48 and u49 were frozen before the Build Finder
+# existed and commit no build-finder.html); distinct page names of the stored builds
+# and of the tldr-* pages, all committed; committed build and tldr pages the render
+# does not produce (u48 keeps pages of earlier renders, which its sitemap omits).
+URL_CONTRACT = {
+    "u48": dict(committed_locs=(506, 506), rendered_locs=(507, 507), rendered_only={"build-finder.html"},
+                build_pages=489, tldr_pages=20, not_rendered=(149, 15)),
+    "u49": dict(committed_locs=(421, 420), rendered_locs=(422, 421), rendered_only={"build-finder.html"},
+                build_pages=403, tldr_pages=18, not_rendered=(0, 0)),
+    "u50": dict(committed_locs=(563, 561), rendered_locs=(563, 561), rendered_only=set(),
+                build_pages=543, tldr_pages=19, not_rendered=(0, 0)),
+}
+
+
+def _archived_updates() -> List[str]:
+    updates = json.loads((ROOT / "data" / "update_config.json").read_text(encoding="utf-8")).get("updates", {})
+    return sorted(info.get("path_prefix") or key for key, info in updates.items() if info.get("status") == "archived")
+
+
+def _sitemap_locs(path: Path) -> List[str]:
+    """Every <loc> of a sitemap, html.unescape'd: committed sitemaps may predate escaping."""
+    return [html.unescape(loc) for loc in LOC_RE.findall(path.read_text(encoding="utf-8"))]
+
+
+def test_every_archived_update_is_held_to_the_url_contract():
+    """Every update data/update_config.json marks archived is in ARCHIVES, so it is
+    rendered and checked below, and every ARCHIVES entry has a committed sitemap.
+    The freeze commit adds the new archive (docs/UPDATE_FLIP.md step 2)."""
+    archived = _archived_updates()
+    assert archived, "update_config.json marks no update archived"
+    assert set(archived) <= set(ARCHIVES), f"archived but not in ARCHIVES: {sorted(set(archived) - set(ARCHIVES))}"
+    missing = [prefix for prefix in ARCHIVES if not (ROOT / "output" / prefix / "sitemap.xml").is_file()]
+    assert not missing, f"no committed output/<prefix>/sitemap.xml for {missing}"
+
+
+def test_archive_url_contract(rendered):
+    """Every committed sitemap URL is in the render's sitemap, every stored build's
+    page and tldr-* page is a committed file, and the counts are pinned.
+
+    Only the ARCHIVES parameters check anything: test_archive_url_contract[fixture]
+    returns at once (the fixture has no committed pages), so of its four passes,
+    three are contract checks. It shares the `rendered` fixture: a fixture of its own
+    over ARCHIVES would render every archive a second time."""
+    if rendered.name not in ARCHIVES:
+        return
+    r, committed_dir, base = rendered, ROOT / "output" / rendered.name, _site_base(rendered)
+    committed, rendered_locs = _sitemap_locs(committed_dir / "sitemap.xml"), _sitemap_locs(r.out / "sitemap.xml")
+    missing = sorted(set(committed) - set(rendered_locs))
+    assert not missing, "committed sitemap URLs the render does not list:\n" + _report(missing)
+    committed_files = {p.name for p in committed_dir.glob("*.html")}
+    build_pages = {PageGenerator.build_page_filename(b) for b in r.builds}
+    not_committed = sorted((build_pages | set(r.tldr_pages)) - committed_files)
+    assert not not_committed, "stored builds whose page is not committed:\n" + _report(not_committed)
+    committed_tldr = {name for name in committed_files if name.startswith("tldr-")} - NON_BUILD_PAGES
+    committed_build = (committed_files - NON_BUILD_PAGES - committed_tldr
+                       - {_trial_file(b.trial_name) for b in r.builds})
+    rendered_files = {p.name for p in r.out.glob("*.html")}
+    measured = dict(
+        committed_locs=(len(committed), len(set(committed))),
+        rendered_locs=(len(rendered_locs), len(set(rendered_locs))),
+        rendered_only={loc[len(base) + 1:] if loc.startswith(base + "/") else loc
+                       for loc in set(rendered_locs) - set(committed)},
+        build_pages=len(build_pages),
+        tldr_pages=len(r.tldr_pages),
+        not_rendered=(len(committed_build - rendered_files), len(committed_tldr - rendered_files)),
+    )
+    assert r.name in URL_CONTRACT, f"no URL-contract pins for {r.name} (docs/UPDATE_FLIP.md step 2); measured {measured}"
+    assert measured == URL_CONTRACT[r.name]

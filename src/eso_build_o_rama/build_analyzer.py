@@ -7,7 +7,7 @@ import logging
 from typing import Dict, List, Optional, Tuple, Any
 from collections import defaultdict, Counter
 
-from .models import PlayerBuild, CommonBuild, TrialReport, countable_players
+from .models import PlayerBuild, CommonBuild, TrialReport, countable_players, role_rank_key, select_best_player
 from .subclass_analyzer import ESOSubclassAnalyzer
 
 logger = logging.getLogger(__name__)
@@ -262,6 +262,13 @@ class BuildAnalyzer:
         item_lower = item_name.lower()
         return any(keyword in item_lower for keyword in arena_keywords)
     
+    @classmethod
+    def signature_sets(cls, player: PlayerBuild) -> List[str]:
+        """A player's signature sets: of their two sets with the most pieces, those
+        with MINIMUM_SET_PIECES or more (the sets PlayerBuild.get_build_slug names)."""
+        sorted_sets = sorted((player.sets_equipped or {}).items(), key=lambda x: x[1], reverse=True)
+        return [set_name for set_name, count in sorted_sets[:2] if count >= cls.MINIMUM_SET_PIECES]
+
     def _group_players_by_build(self, players: List[PlayerBuild]) -> Dict[str, List[PlayerBuild]]:
         """Group players by their build slug."""
         build_groups = defaultdict(list)
@@ -279,21 +286,15 @@ class BuildAnalyzer:
         for p in players[:3]:
             logger.debug(f"  {p.character_name}: DPS={p.dps:,}")
         
-        # Find the highest DPS player
-        best_player = max(players, key=lambda p: p.dps)
+        # The top player of the build's role, by that role's own metric
+        best_player = select_best_player(players)
         logger.debug(f"Selected best player: {best_player.character_name} with DPS={best_player.dps:,}")
-        
+
         # Extract build components from the best player
         subclasses = best_player.subclasses.copy()
         subclasses_padded = list(best_player.subclasses_padded)
-        sets = []
-        
-        # Get the two most common sets
-        sorted_sets = sorted(best_player.sets_equipped.items(), key=lambda x: x[1], reverse=True)
-        for set_name, count in sorted_sets[:2]:
-            if count >= self.MINIMUM_SET_PIECES:  # Only include if it's a meaningful set
-                sets.append(set_name)
-        
+        sets = self.signature_sets(best_player)
+
         # Count unique reports
         unique_reports = set(player.report_code for player in players if player.report_code)
         
@@ -453,19 +454,13 @@ class BuildAnalyzer:
                 trials_appeared = sorted({build.trial_name for build in builds},
                                          key=lambda t: (-trial_id_map.get(t, 0), t))
                 
-                # Find the highest metric player across all trials
-                best_player = None
-                best_metric = 0
-                best_player_build = None
-                
-                for build in builds:
-                    if build.best_player:
-                        metric = build.best_player.get_primary_metric()
-                        if metric > best_metric:
-                            best_metric = metric
-                            best_player = build.best_player
-                            best_player_build = build
-                
+                # The top player across all trials, ranked like a build's own top player
+                best_player_build = min(
+                    (build for build in builds
+                     if build.best_player and build.best_player.get_primary_metric() > 0),
+                    key=lambda build: role_rank_key(build.best_player), default=None)
+                best_player = best_player_build.best_player if best_player_build else None
+
                 if best_player and best_player_build:
                     # Create aggregated build with original trial/boss info for linking
                     aggregated_build = CommonBuild(
@@ -519,19 +514,13 @@ class BuildAnalyzer:
                     trials_appeared = sorted({build.trial_name for build in builds},
                                              key=lambda t: (-trial_id_map.get(t, 0), t))
                     
-                    # Find the highest metric player across all trials
-                    best_player = None
-                    best_metric = 0
-                    best_player_build = None
-                    
-                    for build in builds:
-                        if build.best_player:
-                            metric = build.best_player.get_primary_metric()
-                            if metric > best_metric:
-                                best_metric = metric
-                                best_player = build.best_player
-                                best_player_build = build
-                    
+                    # The top player across all trials, ranked like a build's own top player
+                    best_player_build = min(
+                        (build for build in builds
+                         if build.best_player and build.best_player.get_primary_metric() > 0),
+                        key=lambda build: role_rank_key(build.best_player), default=None)
+                    best_player = best_player_build.best_player if best_player_build else None
+
                     if best_player and best_player_build:
                         # Create aggregated build with original trial/boss info for linking
                         aggregated_build = CommonBuild(

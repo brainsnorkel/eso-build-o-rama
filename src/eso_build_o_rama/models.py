@@ -2,9 +2,12 @@
 Data models for ESO Build-O-Rama.
 """
 
+import logging
 from typing import Dict, List, Optional, Any
 from dataclasses import dataclass, field
 from enum import Enum
+
+logger = logging.getLogger(__name__)
 
 
 # Mapping from ESO class name (as returned by API 'type' field) to skill line abbreviations
@@ -292,6 +295,31 @@ def countable_players(build) -> list:
     players = list(getattr(build, "all_players", None) or [])
     count = int(getattr(build, "count", 0) or 0)
     return players if count in (0, len(players)) else []
+
+
+def distinct_player_count(build) -> Optional[int]:
+    """How many different players used the build: the players of
+    countable_players(build), each counted once by PlayerBuild.identity_key
+    (a player with several entries is one player). None when there is no
+    whole list to count (an empty list, or one whose length is not
+    build.count).
+
+    It is the player count of the tables and cards
+    (PageGenerator._player_count) and the M of a "worn by N of M" share.
+    The one-player rule: a share shows its counts only when M is 2 or more,
+    since "worn by 1 of 1" says nothing about the build. The mythic share
+    applies the rule through this counter, and the complete 2-piece set
+    lines are to reuse it, so both shares follow one rule.
+
+    Never raises, because trial pages render without a try: a list it
+    cannot read is logged as an error and counted as no list (None)."""
+    try:
+        keys = {player.identity_key() for player in countable_players(build)}
+    except Exception as e:  # whatever the stored list holds, a page must still render
+        name = build.build_slug if isinstance(build, CommonBuild) else type(build).__name__
+        logger.error(f"Cannot count the players of {name!r}: {e!r}")
+        return None
+    return len(keys) or None
 
 
 @dataclass

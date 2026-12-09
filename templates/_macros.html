@@ -83,8 +83,9 @@
 
 {#- Mythic set: orange link plus a visible "Mythic" tag. The &nbsp; keeps the tag
     on the line of the name's last word and still separates the words in text.
-    worn_by/total (None for aggregated builds) add the share: a title, plus
-    sr-only text, or visible muted text when share_visible. -#}
+    worn_by/total add the share: a title, plus sr-only text, or visible muted
+    text when share_visible. They are None (no share) for aggregated builds,
+    player lists that cannot be counted and builds with one player. -#}
 {% macro mythic(name, worn_by=None, total=None, share_visible=False) -%}
 {%- set known = worn_by is not none and total is not none -%}
 <a class="set-mythic" href="{{ name|eso_hub_set_url }}" target="_blank" rel="noopener noreferrer"{% if known %} title="Worn by {{ worn_by }} of {{ total }} player{{ '' if total == 1 else 's' }}"{% endif %}>{{ name }}<span class="sr-only"> (opens in new tab)</span></a>&nbsp;<span class="tag-mythic">Mythic</span>

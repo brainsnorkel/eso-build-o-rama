@@ -416,7 +416,7 @@ Design system, tokens and components: `docs/visual_design.md`. Accessibility rul
 Templates use these helpers instead of formatting raw data themselves:
 - **Filters** (`page_generator.py`):
   - `mythic_set(player)`: the mythic name, or None.
-  - `mythic_share(build)`: `{name, worn_by, total}`. `worn_by`/`total` are None for aggregated builds, an empty player list, or one shorter than `count`; templates must not compute their own count.
+  - `mythic_share(build)`: `{name, worn_by, total}`. `worn_by`/`total` are None for aggregated builds, an empty player list, one shorter than `count`, or a build with fewer than 2 different players (the one-player rule: no "worn by 1 of 1" on build pages, trial tables, the Build Finder or cards); templates must not compute their own count.
   - `frequency(build)`: `{entries, players, reports}` for a table's Frequency cell.
   - `slot_label`: `ring1` → `Ring 1`.
   - `boss_anchor`: the boss card id on the trial page.
@@ -427,6 +427,7 @@ Templates use these helpers instead of formatting raw data themselves:
   - `CommonBuild.get_padded_subclasses()`
   - `CommonBuild.get_class_summary()`: base class, state, borrowed and assumed lines, masteries, and `missing`, the count of undetected lines.
   - `subclass_display_name()` and `normalize_class_name()`
+  - `distinct_player_count(build)`: the build's different players (`identity_key` over `countable_players`), or None when the list cannot be counted. It is the player count of tables and cards and the `total` of the mythic share, which shows counts only when it is 2 or more. Any other "worn by" share should count through it too, so every share follows the one-player rule. It never raises (trial pages render without a try).
 - Mythic detection needs the imported game data (`GameData.load()`). Without it, no mythic is shown.
 - None of these change `subclasses`, `build_slug` or page filenames.
 

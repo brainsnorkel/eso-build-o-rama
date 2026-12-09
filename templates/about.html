@@ -72,10 +72,10 @@
 <div class="card has-art art-right about-hero">
     <h1>About ESOBuild.com</h1>
     <p>
-        ESOBuild.com is an up-to-date report of "meta" Elder Scrolls Online trial builds,
+        ESOBuild.com is {% if archived %}a{% else %}an up-to-date{% endif %} report of "meta" Elder Scrolls Online trial builds,
         automatically curated from the 12 top-ranked ESO Logs reports for each trial. It lets you explore builds
         used by top-performing players for each trial and boss encounter.
-        In short, it answers the question: "what is meta right now?"
+        In short, it answers the question: {% if archived %}"what was meta in {{ update_label or "this update" }}?"{% else %}"what is meta right now?"{% endif %}
     </p>
 </div>
 
@@ -121,8 +121,10 @@
             in that role anyway, each listed as a single entry, from the highest-ranked report with players in that role whose builds are not already shown for that fight.
         </p>
         <p>
-            {% if update_label %}These pages cover {{ update_label }} only. {% endif %}The 12 reports are the top-ranked runs of the whole update so far,
-            so some can be weeks old. While an update is current, one trial is rescanned every hour, so each trial is normally refreshed at least once a day.
+            {% if update_label %}These pages cover {{ update_label }} only. {% endif %}The 12 reports are the top-ranked runs of the whole update{% if archived %}.
+            While an update is current, one trial is rescanned every hour. {{ update_label or "This update" }} is archived: its trials are no longer rescanned,
+            so these pages show its builds as they stood when it was archived.{% else %} so far,
+            so some can be weeks old. While an update is current, one trial is rescanned every hour, so each trial is normally refreshed at least once a day.{% endif %}
             {%- if updates_page_url %} Builds from other updates are on the <a href="{{ updates_page_url }}">updates page</a>.{% endif %}
         </p>
         <p>

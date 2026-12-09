@@ -8,8 +8,8 @@ mode, which skips the Python setup step.
 Fails (exit 1) when:
 - the root index.html does not redirect to the active update's index.html
   (active_update in data/update_config.json), or that page is missing. When
-  root-page generation fails, or main.py stops early on 'No reports found!', the
-  committed output/index.html stays in place, and it may redirect elsewhere.
+  root-page generation fails (main.py only logs it), the committed
+  output/index.html stays in place, and it may redirect elsewhere.
 - the update this run generated (--current-prefix) has no index.html, no
   sitemap.xml, or no readable builds.json with at least one trial.
 - a URL in that update's sitemap has no file, meaning a page failed to render.

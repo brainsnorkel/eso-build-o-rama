@@ -12,7 +12,7 @@ from pathlib import Path
 from collections import defaultdict
 
 # Add project root to Python path
-project_root = Path(__file__).parent
+project_root = Path(__file__).resolve().parents[2]   # the repo root, two levels above this file
 sys.path.insert(0, str(project_root))
 
 from src.eso_build_o_rama.api_client import ESOLogsAPIClient

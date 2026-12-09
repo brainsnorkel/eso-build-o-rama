@@ -33,8 +33,8 @@ python -m src.eso_build_o_rama.main --test
 cd output-dev && python3 -m http.server 8080
 
 # Run deployment checks (REQUIRED before merging to main)
-./scripts/pre-merge-check.sh output-dev/u51     # the update directory, not the output root
-python3 scripts/deployment_check.py output-dev/u51
+./scripts/pre-merge-check.sh output-dev     # output-dev/<current update>/ plus the root pages; PYTHON=python3.14 to pick the interpreter
+python3 scripts/deployment_check.py output-dev     # or an update directory, e.g. output/u50
 
 # Test API client
 python tests/test_api_client.py
@@ -147,7 +147,7 @@ gh run view <run_id> --log
 **BEFORE merging ANY branch to main**, you MUST:
 
 1. Generate test build: `python3 -m src.eso_build_o_rama.main --trial-id 1`
-2. Run deployment check: `./scripts/pre-merge-check.sh output-dev/u51` (the update directory)
+2. Run deployment check: `./scripts/pre-merge-check.sh output-dev` (checks the current update's directory and the root pages)
 3. All checks must pass (exit code 0)
 4. Only then merge: `git checkout main && git merge develop`
 

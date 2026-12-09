@@ -6,13 +6,22 @@ Validates generated HTML pages before deploying to production.
 Run this before merging to main to ensure site integrity.
 
 Usage:
-    python scripts/deployment_check.py [output_dir]
-    
+    python scripts/deployment_check.py [output_dir] [--update PREFIX]
+
+output_dir is either an output root, which holds the root pages (index.html is
+only the router, plus updates.html) and one directory per update, or an update
+directory itself. Given a root that holds <PREFIX>/index.html, the update pages
+in <root>/<PREFIX>/ get the full checks and the root pages a light check.
+PREFIX defaults to the current_update's path_prefix in data/update_config.json.
+Any other directory is checked as an update directory.
+
 Example:
-    python scripts/deployment_check.py output-dev
-    python scripts/deployment_check.py output
+    python scripts/deployment_check.py output-dev            # output-dev/<current>/ and the root pages
+    python scripts/deployment_check.py output-dev --update u50
+    python scripts/deployment_check.py output/u50             # an update directory
 """
 
+import argparse
 import sys
 import os
 import json
@@ -36,13 +45,84 @@ VALID_ROLES = {"dps", "healer", "tank"}
 UNKNOWN_MUNDUS_LIMIT = 0.8
 UNKNOWN_MUNDUS_MIN_PAGES = 5
 MUNDUS_VALUE = re.compile(r'<div class="label">Mundus</div>\s*<div class="value">(.*?)</div>', re.S)
+UPDATE_CONFIG = PROJECT_ROOT / "data" / "update_config.json"
+# Root router redirects (as scripts/predeploy_guard.py reads them).
+ROUTER_REFRESH = re.compile(r'<meta\s+http-equiv="refresh"\s+content="[^"]*?url=([^"]+)"', re.I)
+ROUTER_REPLACE = re.compile(r'location\.replace\(\s*"([^"]+)"\s*\)')
+
+
+class LayoutError(Exception):
+    """The directory given cannot be mapped to an update directory."""
+
+
+def config_prefix(config: dict, field: str) -> str:
+    """path_prefix of the update that field ("current_update", "active_update")
+    names in an update_config.json dict, else its key ('' if unset). Null or
+    missing maps read as empty; a config that is not a dict is a ValueError."""
+    if not isinstance(config, dict):
+        raise ValueError(f"update config is a {type(config).__name__}, not an object")
+    key = config.get(field) or ""
+    updates = config.get("updates") or {}
+    entry = (updates.get(key) if isinstance(updates, dict) else None) or {}
+    return (entry.get("path_prefix") if isinstance(entry, dict) else None) or key
+
+
+def current_update_prefix(config_path: Path = UPDATE_CONFIG) -> str:
+    """path_prefix of current_update in update_config.json ('' if unset)."""
+    return config_prefix(json.loads(Path(config_path).read_text(encoding="utf-8")), "current_update")
+
+
+def router_targets(html: str) -> List[str]:
+    """The URLs a root router page redirects to (meta refresh and location.replace)."""
+    return ROUTER_REFRESH.findall(html) + ROUTER_REPLACE.findall(html)
+
+
+def resolve_layout(path, update: Optional[str] = None,
+                   config_path: Path = UPDATE_CONFIG) -> Tuple[Path, Optional[Path], str]:
+    """Return (update_dir, root_dir or None, prefix) for the directory given.
+
+    <path>/<prefix>/index.html exists: path is an output root, the update is
+    <path>/<prefix>. Otherwise path is an update directory, checked as is,
+    unless its index.html is a root router (then the prefix is wrong or the
+    update was not generated) or an explicit update names another directory."""
+    path = Path(path)
+    # The config is only needed to find the update under an output root: an
+    # update directory given directly is checked even if the config is missing
+    # or malformed (the error is reported only when a root needs a prefix).
+    prefix, config_error = update or "", None
+    if not update:
+        try:
+            prefix = current_update_prefix(config_path)
+        except (OSError, ValueError) as e:
+            config_error = e
+    if prefix and (path / prefix / "index.html").is_file():
+        return path / prefix, path, prefix
+    index = path / "index.html"
+    if index.is_file():
+        targets = router_targets(index.read_text(encoding="utf-8", errors="replace"))
+        if targets:
+            have = sorted(d.name for d in path.iterdir() if (d / "index.html").is_file())
+            why = f" (cannot read {config_path}: {config_error})" if config_error else ""
+            raise LayoutError(
+                f"{path} is an output root (index.html redirects to {targets[0]}) but has no "
+                f"{prefix or '<prefix>'}/index.html{why}; update directories here: {have or 'none'}. "
+                f"Pass --update PREFIX or the update directory itself.")
+    if update and path.name != update:
+        raise LayoutError(f"{path / update}/index.html not found, and {path} is not the {update} directory")
+    return path, None, prefix
 
 
 class DeploymentChecker:
     """Validates generated site before deployment."""
     
-    def __init__(self, output_dir: str = "output"):
+    def __init__(self, output_dir: str = "output", root_dir: Optional[str] = None,
+                 config_path: Path = UPDATE_CONFIG):
+        """output_dir is the update directory that the page checks read;
+        root_dir, when given, is the output root whose router page and
+        updates.html check_root_pages reads."""
         self.output_dir = Path(output_dir)
+        self.root_dir = Path(root_dir) if root_dir is not None else None
+        self.config_path = Path(config_path)
         self.errors: List[str] = []
         self.warnings: List[str] = []
         self.checks_passed = 0
@@ -81,6 +161,57 @@ class DeploymentChecker:
             self.log_error(f"Trials config not found: {trials_path}")
             return set()
         return {t["name"].lower().replace(" ", "-") for t in trials}
+
+    def check_root_pages(self) -> bool:
+        """Root check (light): the root router redirects to an update that is
+        present, and updates.html links the update being checked. The strict
+        version (router must point at active_update) is predeploy_guard.py, run
+        by the workflow on the tree it publishes; a local tree may hold only the
+        update just generated, so a redirect elsewhere is a warning here."""
+        if self.root_dir is None:
+            return True
+        print("\n" + "="*60)
+        print(f"CHECK R: Root Pages ({self.root_dir})")
+        print("="*60)
+        failed_before = self.checks_failed
+        prefix = self.output_dir.name
+
+        router = self.root_dir / "index.html"
+        if not router.is_file():
+            self.log_error(f"Root router page not found: {router}")
+        else:
+            targets = router_targets(router.read_text(encoding="utf-8", errors="replace"))
+            if not targets:
+                self.log_error(f"{router} has no redirect (meta refresh or location.replace)")
+            else:
+                try:
+                    config = json.loads(self.config_path.read_text(encoding="utf-8"))
+                    active_prefix = config_prefix(config, "active_update")
+                except (OSError, ValueError) as e:
+                    self.log_warning(f"Cannot read {self.config_path}: {e}")
+                    active_prefix = ""
+                want = f"{active_prefix}/index.html"
+                if active_prefix and any(t != want for t in targets):
+                    self.log_warning(f"Root router redirects to {sorted(set(targets))}, not the active "
+                                     f"update's {want} (root pages not regenerated?)")
+                missing = sorted({t for t in targets if not (self.root_dir / t).is_file()})
+                if missing:
+                    self.log_warning(f"Root router target(s) not in {self.root_dir}: {missing}")
+                else:
+                    self.log_success(f"Root router redirects to {sorted(set(targets))}")
+
+        updates = self.root_dir / "updates.html"
+        if not updates.is_file():
+            self.log_error(f"Updates page not found: {updates}")
+        else:
+            soup = self.read_html(updates)
+            if soup is not None:
+                hrefs = {a.get("href") for a in soup.find_all("a")}
+                if f"{prefix}/index.html" in hrefs:
+                    self.log_success(f"updates.html links {prefix}/index.html")
+                else:
+                    self.log_warning(f"updates.html does not link {prefix}/index.html")
+        return self.checks_failed == failed_before
 
     def check_0_home_page_loads(self) -> bool:
         """Check 0: The home page loads."""
@@ -156,7 +287,21 @@ class DeploymentChecker:
         print("="*60)
         
         trial_names = self._trial_page_stems()
-        
+
+        # A home page tile that shows a trial's top build links a trial page that
+        # must exist (every trial with builds gets one). Tiles saying "No leaderboard
+        # data" link trials that have no page by design, so they are skipped.
+        index_path = self.output_dir / "index.html"
+        if index_path.is_file():
+            home = self.read_html(index_path)
+            for tile in (home.select("a.tile") if home else []):
+                href = (tile.get("href") or "").split("#")[0].split("?")[0]
+                if Path(href).stem not in trial_names or tile.find(class_="tile-empty"):
+                    continue
+                if not (self.output_dir / href).is_file():
+                    self.log_error(f"Home page shows builds for {Path(href).stem} but its trial page "
+                                   f"{href} is missing")
+
         # Find trial pages by matching against known trial names
         trial_pages = []
         for html_file in self.output_dir.glob("*.html"):
@@ -270,13 +415,19 @@ class DeploymentChecker:
                 
             build_name = build_file.stem[:50] + "..." if len(build_file.stem) > 50 else build_file.stem
             
-            # Check for best player (character name in h1 subtitle)
-            player_elem = soup.find('p', class_='subtitle')
-            if not player_elem:
-                self.log_error(f"{build_name}: No best player found")
+            # Check for the best player: the value of the "Model player" info box
+            # (p.subtitle is the site tagline, not the player)
+            player_elem = None
+            for box in soup.find_all('div', class_='info-box'):
+                label = box.find('div', class_='label')
+                if label and label.get_text(strip=True) == 'Model player':
+                    player_elem = box.find('div', class_='value')
+                    break
+            if player_elem is None:
+                self.log_error(f"{build_name}: No best player found (no 'Model player' box)")
                 continue
-                
-            player_name = player_elem.text.strip()
+
+            player_name = " ".join(player_elem.get_text(" ", strip=True).split())
             if not player_name or player_name == "Unknown":
                 self.log_error(f"{build_name}: Best player is Unknown")
                 continue
@@ -502,8 +653,13 @@ class DeploymentChecker:
         print("\n" + "="*70)
         print("ESO BUILD-O-RAMA DEPLOYMENT READINESS CHECK")
         print("="*70)
-        print(f"Output Directory: {self.output_dir.absolute()}")
-        
+        if self.root_dir is not None:
+            print(f"Output Root:      {self.root_dir.absolute()}")
+            print(f"Update Directory: {self.output_dir.absolute()}")
+            self.check_root_pages()
+        else:
+            print(f"Output Directory: {self.output_dir.absolute()}")
+
         # Run checks in order
         check_0 = self.check_0_home_page_loads()
         check_1 = self.check_1_home_page_content()
@@ -536,22 +692,34 @@ class DeploymentChecker:
         return len(self.errors) == 0
 
 
-def main():
+def main(argv=None):
     """Main entry point."""
-    # Get output directory from command line or use default
-    output_dir = sys.argv[1] if len(sys.argv) > 1 else "output"
-    
+    parser = argparse.ArgumentParser(description="Validate generated pages before deploying.")
+    parser.add_argument("output_dir", nargs="?", default="output",
+                        help="output root (holding <update>/) or an update directory (default: output)")
+    parser.add_argument("--update", default=None, metavar="PREFIX",
+                        help="update path prefix to check under an output root "
+                             "(default: current_update's path_prefix in data/update_config.json)")
+    args = parser.parse_args(argv)
+    output_dir = Path(args.output_dir)
+
     # Check if output directory exists
-    if not Path(output_dir).exists():
+    if not output_dir.is_dir():
         print(f"❌ Error: Output directory '{output_dir}' does not exist")
-        print(f"\nUsage: python {sys.argv[0]} [output_dir]")
+        print(f"\nUsage: python {sys.argv[0]} [output_dir] [--update PREFIX]")
         print(f"Example: python {sys.argv[0]} output-dev")
         sys.exit(1)
-        
+
+    try:
+        update_dir, root_dir, _ = resolve_layout(output_dir, args.update)
+    except (LayoutError, OSError, ValueError) as e:
+        print(f"❌ Error: {e}")
+        sys.exit(1)
+
     # Run checks
-    checker = DeploymentChecker(output_dir)
+    checker = DeploymentChecker(str(update_dir), root_dir=root_dir)
     success = checker.run_all_checks()
-    
+
     # Exit with appropriate code
     sys.exit(0 if success else 1)
 

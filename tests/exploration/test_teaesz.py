@@ -5,7 +5,10 @@ Quick test to verify @TeaEsz appears in our data
 
 import asyncio
 import sys
-sys.path.insert(0, '.')
+from pathlib import Path
+
+# The repo root (two levels up), so src imports work from any working directory
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from src.eso_build_o_rama.api_client import ESOLogsAPIClient
 from src.eso_build_o_rama.data_parser import DataParser
@@ -89,4 +92,5 @@ async def test_teaesz():
     
     await client.close()
 
-asyncio.run(test_teaesz())
+if __name__ == "__main__":
+    asyncio.run(test_teaesz())

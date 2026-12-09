@@ -138,7 +138,7 @@ gh run view <run_id> --log
 **Development Branch** (`develop`):
 - Active development branch
 - Outputs to `output-dev/` directory (gitignored)
-- Does NOT trigger GitHub Actions
+- Does NOT trigger the deploy workflow; a pull request from it to main runs only the test suite (`.github/workflows/tests.yml`)
 - Safe for local testing
 - Use this for all development work
 
@@ -163,7 +163,7 @@ gh run view <run_id> --log
 The application includes multiple safety checks:
 - Main entry point (`main.py`) detects current branch
 - Exits with error if develop branch detected in GitHub Actions environment
-- The workflow has no push trigger: it runs only from the hourly cron and manual dispatch, on main
+- The deploy workflow has no push trigger: it runs only from the hourly cron and manual dispatch, on main. `tests.yml` runs the test suite on Python 3.13 for pull requests and pushes to main, and deploys nothing
 - Branch-specific output directories prevent accidental overwrites
 
 ## API Integration Details
@@ -368,7 +368,7 @@ table(dataType: Buffs, sourceID: $playerID)
 ### Branch Safety Checks
 
 Multiple layers prevent accidental production deployment from develop:
-1. The workflow runs only from the cron and manual dispatch on main (no push trigger), and only main may deploy to the github-pages environment
+1. The deploy workflow runs only from the cron and manual dispatch on main (no push trigger), and only main may deploy to the github-pages environment; `tests.yml` only runs the test suite
 2. `main.py` checks git branch and exits in CI if develop detected
 3. Output directory differs by branch (output/ vs output-dev/)
 4. Pre-merge checks enforce validation before merging

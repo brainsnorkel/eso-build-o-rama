@@ -40,6 +40,7 @@ jobs:
     # Pinned explicitly: the ubuntu-latest label rolls to a new LTS periodically
     # (24.04 -> 26.04 from 2026-10-19). An unattended hourly cron should not pick
     # up an image change silently; bump this deliberately alongside setup-python.
+    # tests.yml pins the same image and Python; bump both workflows together.
     runs-on: ubuntu-26.04
     environment:
       name: github-pages

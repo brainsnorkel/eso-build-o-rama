@@ -34,7 +34,7 @@ after `3or.7` has repaired u49. After PR 2 the owner reviews the lines live and 
 |---|---|
 | Should complete 2-piece sets be part of "the same build"? | No, for every role. They are displayed attributes of a build, like the mythic. |
 | What would that do to slugs? Leave 2pc out of them for reverse compatibility? | Putting 2pc in slugs would keep only 47 of 614 u51 build URLs, and 236 pages would vanish (slug-urls §3). Making 2pc part of identity while leaving slugs alone is not viable: two builds would share one file 23 times in u51 (code-impact §5). So slugs never change because of 2pc: 2pc stays out of slugs, filenames, canonicals and tldr names permanently. The deciding reasons are forward ones (coverage and churn); backward compatibility is a smaller, secondary benefit, because 26% of u51 build URLs already die within 28 days and every update flip moves all URLs (slug-urls §2). |
-| What would it do to the UX? | PR 2 makes the per-boss build page Sets fact list the model player's complete 2pc sets with a tag and "worn by N of M"; Top Builds (tldr-*) pages show none. A short note names a rival set when more of the build's other players in the model's role wear it. Builds with one player show no share. For the owner's examples (u51 snapshot; §5, D4): Merciless Charge is named on 215 of the 255 DPS pages where it is worn complete; Symphony of Blades on 24 of the 47 healer pages where someone wears it complete, and Baron Zaudrus on 13 of 17 such tank pages, mostly as one player's pick; Nunatak is never worn complete, so it gets no line and shows only in the Gear table. Elsewhere on the site only the one-player rule shows (PR 1b): one-player builds lose "worn by 1 of 1" on trial tables, the Build Finder and cards. Nothing else changes until the owner has seen the lines live. |
+| What would it do to the UX? | PR 2 makes the per-boss build page Sets fact list the model player's complete 2pc sets with a tag and "worn by N of M"; Top Builds (tldr-*) pages show none. A short note names a rival set when more of the build's other players in the model's role wear it than the N who wear the model's set (§4.3). Builds with one player show no share. For the owner's examples (u51 snapshot; §5, D4): Merciless Charge is named on 215 of the 255 DPS builds where it is worn complete; Symphony of Blades on 24 of the 47 healer builds where someone wears it complete, and Baron Zaudrus on 13 of 17 such tank builds, mostly as one player's pick; Nunatak is never worn complete, so it gets no line and shows only in the Gear table. Elsewhere on the site only the one-player rule shows (PR 1b): one-player builds lose "worn by 1 of 1" on trial tables, the Build Finder and cards. Nothing else changes until the owner has seen the lines live. |
 
 ## 2. Decision
 
@@ -95,9 +95,9 @@ change and no change to the deploy workflow or the pre-deploy guard.
   minority lines get a leader note. For supports the share is the signal, not the note: of the 344 healer and
   tank lines with a share, 149 read "worn by 1 of 2" and 55 are minorities, of which 11 get a leader note; 78
   one-player builds show no share (u51 snapshot, leader rule of §4.3). code-impact §8's "521 of 614
-  representative" also counts 43 builds with no line, 78 one-player builds and 142 builds whose lines include an
-  exact half such as "worn by 1 of 2". On 258 of the 493 builds that show a share, every line is a strict
-  majority.
+  representative" also counts 43 other builds with no line, 78 one-player builds and 142 builds whose lines
+  include an exact half such as "worn by 1 of 2" and none below half. On 258 of the 493 builds that show a share,
+  every line is a strict majority.
 - Support pages show the choice of the build's top player in its role. Since PR #23 (`d93`),
   `models.select_best_player` picks healers by HPS and tanks by CPM at scan time, and PR 2 derives the lines
   from `best_player`. The tracked 2pc pins do not move, because build pages render the stored `best_player`
@@ -191,8 +191,8 @@ PR 2 (`c8e`) adds these lines. Until it merges, build pages show no 2pc line.
 
 ### 4.3 Leader note ("· K wear X") (PR 2)
 
-- A rival is a set the model does not wear. The line's group is: monster; weapon complete on the same bars;
-  otherwise the family.
+- A rival is a set the model's own entry does not wear. The line's group is: monster; weapon complete on the same
+  bars; otherwise the family.
 - **Gate.** A rival's gating count is the number of players other than the model who have an entry in the
   model's role that wears the rival complete in the line's group. Rivals are ranked by that count, and ties
   between rivals go to the alphabetically first name. The note appears only when the top rival's gating count
@@ -278,9 +278,10 @@ D7, whether to adopt a U52 URL-scheme bundle, is decided in `byk`, not here.
   - Baron Zaudrus (tanks): named on 13 of the 17 tank pages where it is worn complete. 11 of its 12 shares read
     "worn by 1 of N", and none has a leader note. The 6 tank pages whose model wears one Baron Zaudrus piece show
     it only in the Gear table.
-  - Arena weapons: Merciless Charge is named on 215 of the 255 DPS pages where it is worn complete (197 lines,
-    18 leader notes), Crushing Wall on 62 of 138 (54 lines, 8 notes), and Grand Rejuvenation on 108 of 147
-    healer pages (103 lines, 5 notes).
+  - Arena weapons: Merciless Charge is named on 215 of the 255 DPS builds where it is worn complete (197 lines,
+    18 leader notes; 214 of 254 on the rendered pages, where the two-builds-one-page defect `58f` (§6.3) hides
+    one such build), Crushing Wall on 62 of 138 (54 lines, 8 notes), and Grand Rejuvenation on 108 of 147
+    healer builds (103 lines, 5 notes).
 
   So the lines name the common DPS arena weapon on most pages. For Crushing Wall and for healer and tank monster
   sets, they mostly show one player's pick per page. The trial-level view is the picks panel (D8), which also

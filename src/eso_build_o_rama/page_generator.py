@@ -115,6 +115,7 @@ class PageGenerator:
         self.env.filters["trial_social_image"] = self._trial_social_image
         self.env.filters["mythic_set"] = self._mythic_set
         self.env.filters["mythic_share"] = self._mythic_share
+        self.env.filters["two_piece_share"] = self._two_piece_share
         self.env.filters["frequency"] = self._frequency
         self.env.filters["slot_label"] = self._slot_label
         self.env.filters["boss_anchor"] = self._boss_anchor
@@ -1974,6 +1975,122 @@ Disallow: /cache/
             if other and other[1] == table_name:
                 wearers.add(player.identity_key())
         return {"name": name, "worn_by": len(wearers), "total": total}
+
+    def _two_piece_share(self, build) -> List[Dict[str, Any]]:
+        """Jinja filter: the build page's complete 2-piece set lines, one dict
+        {name, kind, worn_by, total, leader_name, leader_worn_by} per set of
+        GameData.complete_two_piece_sets(best_player.gear), in its order
+        (Monster, Arena, 2-piece, then name). A set already listed as a
+        signature set is left out. Display only: nothing here feeds a slug,
+        a page name or a threshold.
+
+        [] for a missing build or model player, without game data, and for an
+        aggregated (Top Builds) build, whose model player's pick says little
+        about the aggregate's players.
+
+        worn_by of total counts players as _mythic_share does: total is
+        share_total(build) (so None for a list that cannot be counted and,
+        by the one-player rule, for fewer than 2 different players; then
+        worn_by and the leader are None too), and a player wears a set if any
+        of their entries wears it complete. Sets are compared by set_id.
+
+        The leader note names a rival, a set the model player's own entry
+        does not wear. A rival's gate is the number of players other than
+        the model (identity_key) with an entry in the model's role that wears
+        it complete in the line's group (monster; a weapon set complete on
+        the same bars; else the family). The rival with the highest gate
+        (ties to the alphabetically first name) leads only when its gate is
+        strictly greater than worn_by. leader_worn_by is the number of the
+        build's players other than the model who wear it complete in any
+        entry, group or role, so it is never below the gate. A player who
+        wore both sets counts for each, so worn_by + leader_worn_by can
+        exceed total.
+
+        Never raises: build pages render it inside generate_build_page, and
+        a raise there drops the page while the sitemap still lists it, which
+        fails the pre-deploy guard. Any error is logged (ERROR, naming the
+        page) and gives no lines.
+        """
+        try:
+            if self._is_missing(build) or getattr(build, "is_aggregated", False):
+                return []
+            best = getattr(build, "best_player", None)
+            game_data = self.game_data
+            if self._is_missing(best) or game_data is None:
+                return []
+            model_sets = game_data.complete_two_piece_sets(getattr(best, "gear", None))
+            signature = {self._set_name_key(name) for name in getattr(build, "sets", None) or []}
+            lines = [s for s in model_sets if self._set_name_key(s["name"]) not in signature]
+            if not lines:
+                return []
+            total = share_total(build)
+            if total is None:
+                return [self._two_piece_line(s) for s in lines]
+
+            model_key = best.identity_key()
+            model_role = str(getattr(best, "role", "") or "").lower()
+            worn = {s["set_id"] for s in model_sets}   # never a rival
+            wearers: Dict[str, set] = {}               # set id -> players wearing it complete
+            gates: Dict[Tuple[str, Any], set] = {}     # (set id, group) -> others in the model's role
+            names: Dict[str, str] = {}
+            for player in countable_players(build):
+                key = player.identity_key()
+                gated = key != model_key and str(player.role or "").lower() == model_role
+                for found in game_data.complete_two_piece_sets(player.gear):
+                    set_id = found["set_id"]
+                    wearers.setdefault(set_id, set()).add(key)
+                    names.setdefault(set_id, found["name"])
+                    if gated and set_id not in worn:
+                        gates.setdefault((set_id, self._two_piece_group(found)), set()).add(key)
+
+            result = []
+            for line in lines:
+                worn_by = len(wearers.get(line["set_id"], ()))
+                group = self._two_piece_group(line)
+                rivals = sorted(
+                    ((len(keys), names[set_id], set_id) for (set_id, g), keys in gates.items() if g == group),
+                    key=lambda r: (-r[0], r[1].lower(), r[2]),
+                )
+                if rivals and rivals[0][0] > worn_by:
+                    _gate, leader, leader_id = rivals[0]
+                    shown = len(wearers[leader_id] - {model_key})
+                    result.append(self._two_piece_line(line, worn_by, total, leader, shown))
+                else:
+                    result.append(self._two_piece_line(line, worn_by, total))
+            return result
+        except Exception as e:  # a 2-piece line must never cost the page
+            logger.error(f"Complete 2-piece sets for {self._page_for_log(build)} failed ({e!r}); "
+                         f"the page lists none")
+            return []
+
+    @staticmethod
+    def _set_name_key(name) -> str:
+        """A set name as signature sets are compared: lowercase, no leading 'Perfected '."""
+        return str(name or "").strip().lower().removeprefix("perfected ")
+
+    @staticmethod
+    def _two_piece_group(found: Dict[str, Any]):
+        """The slots a complete 2-piece set fills, for the leader note: 'monster'
+        (head and shoulders), ('weapon', bars) for a weapon set (complete on the
+        same bars), else its family ('jewellery' or 'mixed')."""
+        family = found["family"]
+        if family == "weapon":
+            return ("weapon", tuple(found["bars"]))
+        return family
+
+    @staticmethod
+    def _two_piece_line(found: Dict[str, Any], worn_by=None, total=None,
+                        leader_name=None, leader_worn_by=None) -> Dict[str, Any]:
+        return {"name": found["name"], "kind": found["kind"], "worn_by": worn_by, "total": total,
+                "leader_name": leader_name, "leader_worn_by": leader_worn_by}
+
+    @classmethod
+    def _page_for_log(cls, build) -> str:
+        """The build page's file name for a log line, or the best stand-in."""
+        try:
+            return cls.build_page_filename(build)
+        except Exception:
+            return repr(getattr(build, "build_slug", None) or type(build).__name__)
 
     @classmethod
     def _slot_label(cls, slot) -> str:

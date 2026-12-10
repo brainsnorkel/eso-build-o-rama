@@ -56,12 +56,22 @@ current templates (after the 2026 UI refresh) do. Shared markup lives in
   - Pages that show such lines add a one-line legend.
   - The build page names the lines in a note, e.g. "Living Death was not slotted on
     the bars; it is assumed from the player's class and shown dotted."
-- **Mythic share**: in tables, "worn by N of M players" is sr-only text plus a
-  `title`. On the build page it is the same `title` plus visible text. The
-  mythic itself has a visible "Mythic" tag, so colour is not the only cue.
+- **Mythic and 2-piece shares**: in tables, the mythic's "worn by N of M players"
+  is sr-only text plus a `title`. On the build page it is the same `title` plus
+  visible text. The mythic itself has a visible "Mythic" tag, so colour is not the
+  only cue.
+  - The build page Sets fact also lists the model player's complete 2-piece sets,
+    each with a visible "Monster", "Arena" or "2-piece" tag and visible "worn by N
+    of M" (no `title`). When a line names a rival set ("· 13 wear Merciless
+    Charge"), the "·" is `aria-hidden` and sr-only text puts a ";" and a no-break
+    space in its place (Chromium's text runs drop the ordinary space after it),
+    so a screen reader reads "worn by 8 of 22; 13 wear Merciless Charge". The
+    rival is plain text, so each line has one link and one tab stop.
+  - A player counts for each set they wore: one who wore both the model's set and
+    the rival is in both N and K, so N + K can exceed M.
   - A build with one player has no share in any form, since "worn by 1 of 1"
     tells a reader nothing. `test_text_guards_on_every_page` fails if "worn by
-    1 of 1" reaches visible, `title` or sr-only text.
+    1 of 1" reaches visible, `title` or sr-only text, 2-piece lines included.
 - **Home tiles**: each tile is one link, named by its h3 (`aria-labelledby`) and
   described by its timestamp and body (`aria-describedby`).
 - **Build Finder**: the selects have `<label>`s, and the result count is
@@ -106,7 +116,9 @@ current templates (after the 2026 UI refresh) do. Shared markup lives in
   - `data-label` on every `td`;
   - the new-tab note on every new-tab link;
   - that no "Build" link label leads to two different pages within a section;
-  - visible text with sr-only content excluded.
+  - visible text with sr-only content excluded;
+  - each 2-piece line as a screen reader gets it (`aria-hidden` parts left out,
+    sr-only text kept).
 - During the refresh, offline renders of u48 to u51 were spot-checked in
   screenshots at 390, 900 and 1280px wide and at 200% text. Touch targets were
   measured at 500px: 26px for content links and 44px for action links.

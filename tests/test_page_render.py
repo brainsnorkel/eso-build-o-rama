@@ -48,6 +48,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 from src.eso_build_o_rama.build_analyzer import BuildAnalyzer  # noqa: E402
 from src.eso_build_o_rama.data_store import DataStore  # noqa: E402
+from src.eso_build_o_rama.game_data import GameData  # noqa: E402
 from src.eso_build_o_rama.models import CommonBuild, PlayerBuild  # noqa: E402
 from src.eso_build_o_rama.page_generator import PageGenerator  # noqa: E402
 from deployment_check import DeploymentChecker  # noqa: E402
@@ -329,7 +330,7 @@ def _mythic_problems(r: Rendered, scope, build: CommonBuild, where: str,
 
 def _signature_set_problems(scope, build: CommonBuild, where: str) -> List[str]:
     links = [li.find("a") for li in scope.select("ul.set-list > li")
-             if "set-mythic-item" not in (li.get("class") or []) and li.find("a")]
+             if not {"set-mythic-item", "set-2pc-item"} & set(li.get("class") or []) and li.find("a")]
     names = [_text(a, visible=True) for a in links]
     expected = build.get_sorted_sets()
     problems = []
@@ -337,6 +338,112 @@ def _signature_set_problems(scope, build: CommonBuild, where: str) -> List[str]:
         problems.append(f"{where}: signature sets {names} != {expected}")
     if any(NEW_TAB not in _text(a) for a in links):
         problems.append(f"{where}: set link without a new-tab note")
+    return problems
+
+
+def _spoken(tag) -> str:
+    """The tag's text as a screen reader gets it: sr-only text kept, aria-hidden
+    parts left out (whitespace collapsed, no separator added, as _text)."""
+    if tag is None:
+        return ""
+    tag = copy.copy(tag)
+    for hidden in tag.select('[aria-hidden="true"]'):
+        hidden.decompose()
+    return " ".join(tag.get_text().split())
+
+
+def _raw_parts(tag) -> List[tuple]:
+    """The tag's direct children as (part, text), text exactly as written: part
+    is "text" for a text node, else the element's class, "aria-hidden" for an
+    aria-hidden element without a class, or the tag name. Unlike _text, it tells
+    a no-break space from a breaking one, and a space inside a span from one
+    beside it."""
+    parts = []
+    for node in tag.children:
+        if isinstance(node, str):
+            parts.append(("text", str(node)))
+        elif node.get("class"):
+            parts.append((" ".join(node["class"]), node.get_text()))
+        else:
+            parts.append(("aria-hidden" if node.get("aria-hidden") == "true" else node.name, node.get_text()))
+    return parts
+
+
+def _two_piece_problems(r: Rendered, scope, build: CommonBuild, where: str) -> List[str]:
+    """The model player's complete 2-piece sets (two_piece_share): one
+    li.set-2pc-item each, in the filter's order, after every other set. Each has
+    the set's ESO-Hub link with its new-tab note (the line's only link), &nbsp;,
+    the kind tag and no piece count. When the filter has counts, a visible
+    "worn by N of M" follows, then "· K wear <set>" when it names a leader: the
+    "·" is aria-hidden and a screen reader gets "; K wear <set>", and "K wear
+    <set>" is one span.set-share-note, which moves to the next line whole. The
+    share's spaces are checked as written (no-break or breaking, inside or
+    beside a span), which _text cannot see. Without counts (one player, a list
+    that cannot be counted) there is no share in any form.
+    """
+    expected = r.f("two_piece_share")(build)
+    items = scope.select("li.set-2pc-item")
+    if len(items) != len(expected):
+        return [f"{where}: {len(items)} li.set-2pc-item for the 2-piece sets {[e['name'] for e in expected]}"]
+    problems = []
+    is_line = ["set-2pc-item" in (li.get("class") or []) for li in scope.select("ul.set-list > li")]
+    if is_line != sorted(is_line):
+        problems.append(f"{where}: a set is listed after the 2-piece lines")
+    for li, want in zip(items, expected):
+        name, kind = want["name"], want["kind"]
+        links = li.find_all("a")
+        if [_text(a, visible=True) for a in links] != [name]:
+            problems.append(f"{where}: 2-piece line links {[_text(a, visible=True) for a in links]} != [{name!r}]")
+            continue
+        if NEW_TAB not in _text(links[0]):
+            problems.append(f"{where}: {name} link has no new-tab note")
+        if links[0].get("href") != r.f("eso_hub_set_url")(name):
+            problems.append(f"{where}: {name} links to {links[0].get('href')!r}")
+        tag = li.select_one("span.tag-2pc")
+        if tag is None or _text(tag) != kind:
+            problems.append(f"{where}: {name} tag {_text(tag)!r} != {kind!r}")
+        elif not (isinstance(tag.previous_sibling, str) and tag.previous_sibling == "\xa0"):
+            problems.append(f"{where}: {name} tag not joined to the name by &nbsp; ({tag.previous_sibling!r})")
+        if li.select(".pieces, .tag-mythic, .mythic-share, [title]"):
+            problems.append(f"{where}: {name} line has a piece count, mythic markup or a title")
+        share, spoken_share, hidden = "", "", []
+        if want["total"] is not None:
+            share = spoken_share = f" worn by {want['worn_by']} of {want['total']}"
+            if want["leader_name"] is not None:
+                share += f" · {want['leader_worn_by']} wear {want['leader_name']}"
+                spoken_share += f"; {want['leader_worn_by']} wear {want['leader_name']}"
+                hidden = ["·"]
+        elif li.select(".set-share") or "worn" in _text(li).lower():
+            problems.append(f"{where}: {name} shows a share without counts: {_text(li)!r}")
+        if _text(li, visible=True) != f"{name} {kind}{share}":
+            problems.append(f"{where}: 2-piece line {_text(li, visible=True)!r} != {name + ' ' + kind + share!r}")
+        if _spoken(li) != f"{name} {NEW_TAB} {kind}{spoken_share}":
+            problems.append(f"{where}: 2-piece line reads {_spoken(li)!r} to a screen reader")
+        aria_hidden = [_text(h) for h in li.select('[aria-hidden="true"]')]
+        if aria_hidden != hidden:
+            problems.append(f"{where}: {name} aria-hidden parts {aria_hidden} != {hidden}")
+        shares = li.select("span.set-share")
+        if share and len(shares) != 1:
+            problems.append(f"{where}: {name} share is not one span.set-share")
+        elif share:
+            # Spaces as written: no-break spaces join "worn by", "N of M" and the
+            # "·" (no line starts with it). The sr-only ";" ends in one, since
+            # Chromium's text runs drop the breaking space after it ("22;13 wear").
+            # That breaking space sits beside the note: inside, it would start the
+            # note's line and vanish ("·13 wear"). The note is "K&nbsp;wear <set>".
+            want_parts = [("text", f"worn\xa0by {want['worn_by']}\xa0of\xa0{want['total']}")]
+            if hidden:
+                want_parts += [("aria-hidden", "\xa0·"), ("sr-only", ";\xa0"), ("text", " "),
+                               ("set-share-note", f"{want['leader_worn_by']}\xa0wear {want['leader_name']}")]
+            if _raw_parts(shares[0]) != want_parts:
+                problems.append(f"{where}: {name} share parts {_raw_parts(shares[0])} != {want_parts}")
+        # "K wear <set>" is one span.set-share-note, an inline-block: it moves to
+        # the next line whole, since a rival's name at the start of a line reads
+        # as one more set, and wraps inside itself only when wider than the line.
+        notes = [_text(note) for note in li.select("span.set-share > span.set-share-note")]
+        want_notes = [f"{want['leader_worn_by']} wear {want['leader_name']}"] if hidden else []
+        if notes != want_notes or len(li.select(".set-share-note")) != len(want_notes):
+            problems.append(f"{where}: {name} note spans {notes} != {want_notes}")
     return problems
 
 
@@ -600,6 +707,7 @@ def _build_page_problems(r: Rendered, filename: str, build: CommonBuild, aggrega
     else:
         problems += _signature_set_problems(boxes["Sets"], build, f"{where} Sets")
         problems += _mythic_problems(r, boxes["Sets"], build, f"{where} Sets", share_visible=True)
+        problems += _two_piece_problems(r, boxes["Sets"], build, f"{where} Sets")
 
     # Abilities: one tile per slotted ability, an img for each icon, icons on disk.
     bars = [("Front bar", bp.abilities_bar1 or []), ("Back bar", bp.abilities_bar2 or [])]
@@ -824,7 +932,103 @@ def test_one_player_builds_show_no_mythic_share(rendered):
             continue
         problems += _mythic_problems(r, sets[0], b, f"{filename} Sets", share_visible=True)
     assert not problems, _report(problems)
+    assert r.name in ONE_PLAYER_MYTHIC_SHARES, \
+        f"no one-player share pin for {r.name} (docs/UPDATE_FLIP.md step 2); measured {suppressed}"
     assert suppressed == ONE_PLAYER_MYTHIC_SHARES[r.name]
+
+
+# The model player's complete 2-piece sets on the build pages (bead c8e;
+# docs/COMPLETE_2PC_SETS_PLAN.md §6.3). First counted through the two_piece_share
+# filter over every stored build, as final_rule.py and leader_merge.py count
+# them: builds with a line, lines, tags (Arena, Monster, 2-piece), leader notes,
+# and shares the one-player rule leaves out. Then on the rendered trial build
+# pages (not tldr-*): pages with an li.set-2pc-item, those items, their notes
+# and the items without a share. Three pages are shared by two builds (bead 58f)
+# and show the one written last, a one-player tank build, so u49's pages lack a
+# 5-player DPS build's line and u50's two 2-player DPS builds' lines. A change
+# to output/uNN/builds.json or a new game bundle moves the pins (§6.7). A newly
+# frozen archive needs an entry here and in TWO_PIECE_EXACT_LINES ({} will do
+# there); the failure prints the measured values.
+TWO_PIECE_PINS = {
+    "fixture": dict(builds=6, lines=7, tags=(6, 1, 0), notes=0, suppressed=0,
+                    pages=6, items=7, page_notes=0, page_suppressed=0),
+    "u48": dict(builds=453, lines=541, tags=(347, 194, 0), notes=39, suppressed=99,
+                pages=453, items=541, page_notes=39, page_suppressed=99),
+    "u49": dict(builds=369, lines=432, tags=(256, 176, 0), notes=18, suppressed=143,
+                pages=368, items=431, page_notes=18, page_suppressed=143),
+    "u50": dict(builds=505, lines=626, tags=(431, 195, 0), notes=22, suppressed=175,
+                pages=503, items=624, page_notes=22, page_suppressed=175),
+}
+FACT_LABELS = ["Model player", "Class", "Mundus", "Sets"]
+FACT_LABEL_RE = re.compile(r'<div class="info-box(?: [^"]*)?">\s*<div class="label">([^<]*)</div>')
+SETS_FACT_RE = re.compile(r'<div class="info-box info-sets">.*?</div>\s*</div>', re.DOTALL)
+
+
+def _facts(r: Rendered, filename: str):
+    """A build page's fact labels, and its Sets fact parsed on its own (None if
+    the page has not exactly one): cheaper than parsing, and keeping, every page
+    of an archive."""
+    html = (r.out / filename).read_text(encoding="utf-8")
+    sets = SETS_FACT_RE.findall(html)
+    return FACT_LABEL_RE.findall(html), (BeautifulSoup(sets[0], "html.parser") if len(sets) == 1 else None)
+
+
+def test_two_piece_lines_on_every_build_page(rendered):
+    """Every trial build page lists its build's complete 2-piece sets as
+    _two_piece_problems describes, beside signature sets and a mythic that pass
+    their own checks, in exactly the facts Model player, Class, Mundus and Sets;
+    Top Builds build pages list none. The counts are pinned (TWO_PIECE_PINS)."""
+    r = rendered
+    lines_of, href_of = r.f("two_piece_share"), r.f("build_href")
+    problems = []
+    tags = collections.Counter()
+    measured = dict.fromkeys(("builds", "lines", "notes", "suppressed", "pages", "items",
+                              "page_notes", "page_suppressed"), 0)
+    for b in r.builds:
+        found = lines_of(b)
+        measured["builds"] += bool(found)
+        measured["lines"] += len(found)
+        for item in found:
+            tags[item["kind"]] += 1
+            measured["notes"] += item["leader_name"] is not None
+            if item["total"] is None:
+                measured["suppressed"] += 1
+                if not _one_player(b):  # every stored list is whole: only the one-player rule leaves counts out
+                    problems.append(f"{href_of(b)}: {item['name']} has no counts, but more than one player")
+    for filename, build in sorted(r.build_pages.items()):
+        labels, fact = _facts(r, filename)
+        if labels != FACT_LABELS or fact is None:
+            problems.append(f"{filename}: facts {labels}, {'one' if fact else 'no single'} Sets fact")
+            continue
+        where = f"{filename} Sets"
+        problems += _signature_set_problems(fact, build, where)
+        problems += _mythic_problems(r, fact, build, where, share_visible=True)
+        problems += _two_piece_problems(r, fact, build, where)
+        items = fact.select("li.set-2pc-item")
+        measured["pages"] += bool(items)
+        measured["items"] += len(items)
+        measured["page_notes"] += sum(1 for li in items if li.select_one('.set-share [aria-hidden="true"]'))
+        measured["page_suppressed"] += sum(1 for li in items if li.select_one(".set-share") is None)
+    for filename in sorted(r.tldr_pages):
+        labels, fact = _facts(r, filename)
+        if labels != FACT_LABELS or fact is None or fact.select("li.set-2pc-item, .tag-2pc, .set-share"):
+            problems.append(f"{filename}: facts {labels}, or a 2-piece line on a Top Builds build page")
+    assert not problems, _report(problems)
+    measured["tags"] = (tags["Arena"], tags["Monster"], tags["2-piece"])
+    assert set(tags) <= {"Arena", "Monster", "2-piece"}, tags
+    assert r.name in TWO_PIECE_PINS, f"no 2-piece pins for {r.name} (docs/UPDATE_FLIP.md step 2); measured {measured}"
+    assert measured == TWO_PIECE_PINS[r.name]
+
+
+def test_two_piece_lines_only_on_per_boss_build_pages(rendered):
+    """Only the build page Sets fact lists 2-piece sets (owner decision D3 a): no
+    trial table, Top Builds page, Build Finder, home or About page has one."""
+    r = rendered
+    markup = re.compile(r'class="[^"]*\b(?:set-2pc-item|tag-2pc|set-share)\b')
+    others = sorted(p.name for p in r.out.glob("*.html") if p.name not in r.build_pages)
+    assert {"index.html", "about.html", "build-finder.html", "tldr-top-builds.html"} <= set(others)
+    shown = [name for name in others if markup.search((r.out / name).read_text(encoding="utf-8"))]
+    assert not shown, _report(shown)
 
 
 def test_deployment_check_selectors_still_match(rendered):
@@ -852,39 +1056,88 @@ AA, SO, MOL, KA, LC = (
 )
 
 # filename -> what the page must show, written out by hand from the fixture data.
+# two_piece: the Sets fact's 2-piece lines as a sighted reader sees them
+# (docs/COMPLETE_2PC_SETS_PLAN.md §4.5); the SO Serpent builds are a tank (Deadly
+# Strike) and a healer (Master Architect).
 FIXTURE_PAGES = {
     f"{AA}-trash-builds-curative-herald-soldier-perfected-slivers-of-the-null-arca-spattering-disjunction.html": dict(
         boss_href="aetherian-archive.html#trash-builds", handle="", cls="Arcanist",
         details=["Pure class", "Assumed: Soldier of Apocrypha"], mundus="The Thief",
-        mythic=("Velothi Ur-Mage's Amulet", "Worn by 2 of 3 players"), others=2),
+        mythic=("Velothi Ur-Mage's Amulet", "Worn by 2 of 3 players"), others=2,
+        two_piece=["Merciless Charge Arena worn by 2 of 3"]),
     f"{AA}-varlariel-ass-shadow-siphon-perfected-slivers-of-the-null-arca-savage-werewolf.html": dict(
         boss_href="aetherian-archive.html#varlariel", handle="@ReapWell", cls="Nightblade",
         details=["Pure class", "Masteries: An Eye for Exploitation, Above and Beyond"], mundus="The Thief",
-        mythic=("Shattered Paths Signet", "Worn by 3 of 3 players"), others=2),
+        mythic=("Shattered Paths Signet", "Worn by 3 of 3 players"), others=2,
+        two_piece=["Merciless Charge Arena worn by 2 of 3"]),
     f"{SO}-the-serpent-ass-dawn-herald-deadly-strike-perfected-slivers-of-the-null-arca.html": dict(
         boss_href="sanctum-ophidia.html#the-serpent", handle="", cls="Arcanist",
         details=["+Assassination +Dawn's Wrath"], mundus="The Ritual",
-        mythic=("Velothi Ur-Mage's Amulet", "Worn by 2 of 2 players"), others=1),
+        mythic=("Velothi Ur-Mage's Amulet", "Worn by 2 of 2 players"), others=1,
+        two_piece=["Merciless Charge Arena worn by 2 of 2"]),
     f"{SO}-the-serpent-dawn-resto-spear-master-architect-perfected-pillagers-profit.html": dict(
         boss_href="sanctum-ophidia.html#the-serpent", handle="", cls="Templar",
-        details=["Pure class"], mundus="The Thief", mythic=None, others=1),
+        details=["Pure class"], mundus="The Thief", mythic=None, others=1,
+        two_piece=["Ozezan the Inferno Monster worn by 2 of 2", "Grand Rejuvenation Arena worn by 2 of 2"]),
     f"{MOL}-trash-builds-ass-shadow-siphon-roar-of-alkosh-zens-redress.html": dict(
         boss_href="maw-of-lorkhaj.html#trash-builds", handle="@Ryllz91", cls="Nightblade",
         details=["No class skills slotted"], mundus="Unknown",
-        mythic=("Shattered Paths Signet", "Worn by 3 of 3 players"), others=2),
+        mythic=("Shattered Paths Signet", "Worn by 3 of 3 players"), others=2,
+        two_piece=[]),
     f"{MOL}-zhajhassa-the-forgotten-ardent-draconic-earthen-perfected-lucent-echoes-powerful-assault.html": dict(
         boss_href="maw-of-lorkhaj.html#zhajhassa-the-forgotten", handle="@Noobd0ver", cls="Dragonknight",
         details=["Pure class"], mundus="The Thief",
-        mythic=("Cryptcanon Vestments", "Worn by 1 of 2 players"), others=1),
+        mythic=("Cryptcanon Vestments", "Worn by 1 of 2 players"), others=1,
+        two_piece=["Crushing Wall Arena worn by 1 of 2"]),
     f"{KA}-lord-falgravn-ass-shadow-siphon-perfected-slivers-of-the-null-arca-savage-werewolf.html": dict(
         boss_href="kyne's-aegis.html#lord-falgravn", handle="@TianRan1", cls="Nightblade",
         details=["Pure class"], mundus="The Thief",
-        mythic=("Shattered Paths Signet", "Worn by 3 of 3 players"), others=2),
+        mythic=("Shattered Paths Signet", "Worn by 3 of 3 players"), others=2,
+        two_piece=[]),
     f"{LC}-zilyesset---count-ryelaz-ardent-draconic-earthen-roar-of-alkosh-zens-redress.html": dict(
         boss_href="lucent-citadel.html#zilyesset---count-ryelaz", handle="", cls="Dragonknight",
         details=["Pure class"], mundus="Unknown",
-        mythic=("Huntsman's Warmask", "Worn by 2 of 3 players"), others=2),
+        mythic=("Huntsman's Warmask", "Worn by 2 of 3 players"), others=2,
+        two_piece=["Merciless Charge Arena worn by 3 of 3"]),
 }
+
+# 2-piece lines pinned word for word, as a sighted reader sees them (§4.5, §6.3).
+# Oaxiltso: Nazaray and Ozezan the Inferno tie at 3 and the first name is shown.
+# Ozara: the model also wore Merciless Charge in another entry and is not one of
+# the 4. The Mage and Overfiend Kazpian: the shown count takes the leader's
+# wearers in any entry, group or role (7 and 10; the earlier rule showed 6 and 9).
+TWO_PIECE_EXACT_LINES = {
+    "fixture": {name: want["two_piece"] for name, want in FIXTURE_PAGES.items()},
+    "u48": {
+        "rockgrove-oaxiltso-green-resto-siphon-perfected-pillagers-profit-spell-power-cure.html":
+            ["Archdruid Devyric Monster worn by 1 of 7 · 3 wear Nazaray"],
+        "sanctum-ophidia-ozara-ardent-ass-herald-aegis-caller-perfected-slivers-of-the-null-arca.html":
+            ["Crushing Wall Arena worn by 1 of 5 · 4 wear Merciless Charge"],
+        "aetherian-archive-the-mage-ardent-ass-herald-deadly-strike-perfected-slivers-of-the-null-arca.html":
+            ["Crushing Wall Arena worn by 1 of 8 · 7 wear Merciless Charge"],
+    },
+    "u49": {
+        "ossein-cage-overfiend-kazpian-ass-dawn-herald-perfected-slivers-of-the-null-arca-tide-born-wildstalker.html":
+            ["Merciless Charge Arena worn by 6 of 16 · 10 wear Crushing Wall"],
+    },
+    "u50": {
+        "ossein-cage-jynorah-and-skorkhif-herald-soldier-x-perfected-slivers-of-the-null-arca-spattering-disjunction.html":
+            ["Crushing Wall Arena worn by 8 of 22 · 13 wear Merciless Charge"],
+    },
+}
+
+
+def test_two_piece_exact_lines(rendered):
+    r = rendered
+    problems = []
+    assert r.name in TWO_PIECE_EXACT_LINES, \
+        f"no exact 2-piece lines for {r.name} (docs/UPDATE_FLIP.md step 2): add an entry, {{}} if none is pinned"
+    for filename, want in sorted(TWO_PIECE_EXACT_LINES[r.name].items()):
+        _labels, fact = _facts(r, filename)
+        shown = [_text(li, visible=True) for li in fact.select("li.set-2pc-item")] if fact else None
+        if shown != want:
+            problems.append(f"{filename}: {shown} != {want}")
+    assert not problems, _report(problems)
 
 
 def test_fixture_covers_the_edge_cases(fixture_render):
@@ -932,6 +1185,9 @@ def test_fixture_build_page_facts(fixture_render, filename):
         assert _text(mythic_items[0].select_one("a.set-mythic"), visible=True) == name
         assert mythic_items[0].select_one("a.set-mythic")["title"] == title
         assert _text(mythic_items[0].select_one("span.tag-mythic")) == "Mythic"
+    assert [_text(li, visible=True) for li in boxes["Sets"].select("li.set-2pc-item")] == want["two_piece"]
+    assert _two_piece_problems(fixture_render, boxes["Sets"], fixture_render.build_pages[filename],
+                               f"{filename} Sets") == []
 
     heading = [_text(h) for h in soup.find_all("h2") if _text(h).startswith("Other players")]
     assert heading == [f"Other players ({want['others']})"]
@@ -961,11 +1217,13 @@ def test_assumed_line_with_two_names(fixture_render, tmp_path):
 
 def test_one_player_build_shows_no_share_anywhere(fixture_render, tmp_path):
     """No fixture build has one player, so one is made from a build whose
-    mythic share counts 3 players, by keeping only its model player. The
-    mythic is still listed and tagged, but no share shows on the build page,
-    the trial table, the Build Finder or the card."""
+    mythic share and only 2-piece line each count 3 players, by keeping only
+    its model player. The mythic and the 2-piece set are still listed and
+    tagged, but no share shows, in visible, title or sr-only text, on the build
+    page, the trial table, the Build Finder or the card."""
     r = fixture_render
-    original = next(b for b in r.builds if (r.f("mythic_share")(b) or {}).get("total") == 3)
+    original = next(b for b in r.builds if (r.f("mythic_share")(b) or {}).get("total") == 3
+                    and [line["total"] for line in r.f("two_piece_share")(b)] == [3])
     build = copy.copy(original)
     build.all_players = [original.best_player]
     build.count = build.report_count = 1
@@ -974,6 +1232,9 @@ def test_one_player_build_shows_no_share_anywhere(fixture_render, tmp_path):
     pg.is_develop = False
     share = pg.env.filters["mythic_share"](build)
     assert share == {"name": r.f("mythic_share")(original)["name"], "worn_by": None, "total": None}
+    lines = pg.env.filters["two_piece_share"](build)
+    assert lines == [dict(line, worn_by=None, total=None, leader_name=None, leader_worn_by=None)
+                     for line in r.f("two_piece_share")(original)]
 
     surfaces = [
         ("build page", pg.generate_build_page(build, "unknown"), "div.info-box.info-sets", True),
@@ -981,19 +1242,112 @@ def test_one_player_build_shows_no_share_anywhere(fixture_render, tmp_path):
          'td[data-label="Signature sets"]', False),
         ("Build Finder", pg.generate_build_finder_page([build]), 'td[data-label="Signature Sets"]', False),
     ]
-    filters = SimpleNamespace(f=lambda name: pg.env.filters[name])  # all _mythic_problems reads
+    filters = SimpleNamespace(f=lambda name: pg.env.filters[name])  # all the _problems helpers read
     for where, path, selector, share_visible in surfaces:
         html = Path(path).read_text(encoding="utf-8")
         assert not ONE_PLAYER_SHARE.search(html), where
         scopes = BeautifulSoup(html, "html.parser").select(selector)
         assert len(scopes) == 1, (where, len(scopes))
         assert _mythic_problems(filters, scopes[0], build, where, share_visible) == []
+        said = [scopes[0].get_text()] + [tag["title"] for tag in scopes[0].select("[title]")]
+        assert not [text for text in said if "worn" in text.lower()], where   # sr-only text included
+        if where == "build page":
+            assert _two_piece_problems(filters, scopes[0], build, where) == []
+            assert [_text(li, visible=True) for li in scopes[0].select("li.set-2pc-item")] == \
+                [f"{line['name']} {line['kind']}" for line in lines]
 
     card = pg._build_card(build, aggregated=False)
     assert card["mythic"] == {"name": share["name"], "worn_by": None, "total": None}
     stem = Path(PageGenerator.build_page_filename(build)).stem
     assert pg._cards_used[stem] == pg._card_name(stem, card)  # that card was drawn, not the site card
     assert (tmp_path / pg.CARD_DIR / pg._cards_used[stem]).is_file()
+
+
+def test_a_failing_two_piece_lookup_costs_only_the_lines(fixture_render, tmp_path, monkeypatch, caplog):
+    """two_piece_share never raises: when the game data lookup fails, the build
+    page is still written, with its signature sets and mythic and no 2-piece
+    line, and one ERROR names the page (a raise would drop the page while the
+    sitemap lists it, and the pre-deploy guard would block every deploy)."""
+    r = fixture_render
+    build = next(b for b in r.builds if r.f("two_piece_share")(b) and r.f("mythic_share")(b))
+
+    def fail(self, gear):
+        raise RuntimeError("bundle mismatch")
+
+    monkeypatch.setattr(GameData, "complete_two_piece_sets", fail)
+    pg = _OfflinePageGenerator(template_dir=str(ROOT / "templates"), output_dir=str(tmp_path),
+                               update_prefix="u51", update_label="", write_cards=False)
+    pg.is_develop = False
+    with caplog.at_level(logging.ERROR):
+        page = Path(pg.generate_build_page(build, "unknown"))
+    facts = BeautifulSoup(page.read_text(encoding="utf-8"), "html.parser").select("div.info-box.info-sets")
+    assert len(facts) == 1
+    filters = SimpleNamespace(f=lambda name: pg.env.filters[name])
+    assert _signature_set_problems(facts[0], build, page.name) == []
+    assert _mythic_problems(filters, facts[0], build, page.name, share_visible=True) == []
+    assert facts[0].select("li.set-2pc-item, .tag-2pc, .set-share") == []
+    errors = [rec.getMessage() for rec in caplog.records if rec.levelno >= logging.ERROR]
+    assert len(errors) == 1 and page.name in errors[0] and "bundle mismatch" in errors[0], errors
+
+
+def _media_blocks(css: str, query: str) -> List[str]:
+    """The bodies of the @media <query> { ... } blocks in css (comments removed)."""
+    css = re.sub(r"/\*.*?\*/", "", css, flags=re.DOTALL)
+    blocks = []
+    for match in re.finditer(r"@media\s*" + re.escape(query) + r"\s*\{", css):
+        depth, start = 1, match.end()
+        i = start
+        while depth:
+            depth += {"{": 1, "}": -1}.get(css[i], 0)
+            i += 1
+        blocks.append(css[start:i - 1])
+    return blocks
+
+
+def _page_css(path: Path) -> str:
+    """A page's inline CSS, comments removed."""
+    html = path.read_text(encoding="utf-8")
+    return re.sub(r"/\*.*?\*/", "", "".join(re.findall(r"<style>(.*?)</style>", html, re.DOTALL)), flags=re.DOTALL)
+
+
+def test_sets_fact_spans_the_facts_row_up_to_768px(fixture_render):
+    """At 768px and narrower a per-boss build page's Sets fact, the longest
+    (2-piece lines and their notes), takes the whole facts row instead of one
+    ~147px column; wider screens keep their 2- and 4-column grids. Top Builds
+    build pages list no 2-piece sets and keep their grid."""
+    css = _page_css(fixture_render.out / sorted(FIXTURE_PAGES)[0])
+    rule = re.compile(r"\.build-head \.info-sets\s*\{\s*grid-column:\s*1 / -1;\s*\}")
+    spans = re.compile(r"\.info-sets\b[^{]*\{[^}]*grid-column")
+    phones = _media_blocks(css, "(max-width: 768px)")
+    assert [len(rule.findall(block)) for block in phones].count(1) == 1, phones
+    assert len(rule.findall(css)) == 1
+    assert len(spans.findall(css)) == 1
+    tldr = sorted(fixture_render.tldr_pages)
+    assert tldr and not [name for name in tldr if spans.search(_page_css(fixture_render.out / name))]
+
+
+def test_a_leader_note_wraps_as_one_unit(fixture_render):
+    """The note "13 wear Merciless Charge" (span.set-share-note, checked by
+    _two_piece_problems) is an inline-block: it moves to the next line whole
+    instead of leaving the rival's name, or half of it, at the start of a line,
+    where it reads as one more set, and wraps inside itself only when wider
+    than the line, so it never pushes the page sideways."""
+    css = _page_css(fixture_render.out / sorted(FIXTURE_PAGES)[0])
+    rules = [" ".join(body.split()) for body in re.findall(r"\.set-share-note\s*\{([^}]*)\}", css)]
+    assert rules == ["display: inline-block;"]
+
+
+ABOUT_TWO_PIECE = (
+    "but the mythic is not part of what makes a build. Build pages also list the top player's complete "
+    "2-piece sets, such as a monster set's head and shoulders or an arena weapon pair (a two-hander counts "
+    "as both), and, when more than one player used the build, how many of them wore each (a player who "
+    "wore several counts for each). Like the mythic, they are not part of what makes a build; a single "
+    "monster piece shows only in the gear table. This is not a how-to site."
+)
+
+
+def test_about_page_says_what_the_two_piece_lines_mean(fixture_render):
+    assert ABOUT_TWO_PIECE in _text(fixture_render.soup("about.html"))
 
 
 def test_fixture_home_tiles(fixture_render):

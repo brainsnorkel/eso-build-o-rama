@@ -205,19 +205,26 @@ jobs:
             exit 0
           fi
           
-          if [ ! -f "${{ steps.update.outputs.update_dir }}/builds.json" ]; then
+          BUILDS_FILE="${{ steps.update.outputs.update_dir }}/builds.json"
+          if [ ! -f "${BUILDS_FILE}" ]; then
             echo "❌ builds.json file not found after download"
             echo "is_valid=false" >> $GITHUB_OUTPUT
             exit 1
           fi
           
-          # Validate JSON structure and content
-          python3 << 'EOF'
+          # Validate JSON structure and content. python3 runs as the if
+          # condition: GitHub runs this script with bash -e, so a bare python3
+          # that fails would end the step before is_valid is written, and the
+          # restore step below would never run. The path is passed as an
+          # argument, never written into the Python source. The heredoc body
+          # and its EOF sit at the script's base indent: YAML strips that, so
+          # EOF lands in column 0 as bash requires.
+          if python3 - "${BUILDS_FILE}" << 'EOF'
           import json
           import sys
           
           try:
-              with open('${{ steps.update.outputs.update_dir }}/builds.json', 'r', encoding='utf-8') as f:
+              with open(sys.argv[1], 'r', encoding='utf-8') as f:
                   data = json.load(f)
               
               # Check structure
@@ -254,9 +261,7 @@ jobs:
               print(f'❌ Validation error: {e}')
               sys.exit(1)
           EOF
-          
-          VALIDATION_EXIT=$?
-          if [ $VALIDATION_EXIT -eq 0 ]; then
+          then
             echo "is_valid=true" >> $GITHUB_OUTPUT
           else
             echo "is_valid=false" >> $GITHUB_OUTPUT
@@ -357,14 +362,17 @@ jobs:
         if: inputs.deploy_only != true
         run: |
           UPDATE_DIR="${{ steps.update.outputs.update_dir }}"
+          # Back up to the runner's scratch space, never under output/: all of
+          # output/ is uploaded to GitHub Pages, so a backup there was published
+          # with every deploy. RUNNER_TEMP is emptied at the start of every job
+          # and this step runs once per job, so nothing needs pruning.
+          BUILDS_BACKUP_DIR="${RUNNER_TEMP}/builds-json-backups"
           # Create a timestamped backup of builds.json BEFORE any modifications
           if [ -f "${UPDATE_DIR}/builds.json" ]; then
+            mkdir -p "${BUILDS_BACKUP_DIR}"
             timestamp=$(date -u +"%Y%m%d_%H%M%S")
-            cp "${UPDATE_DIR}/builds.json" "${UPDATE_DIR}/builds_backup_${timestamp}.json"
-            echo "✅ Created backup: builds_backup_${timestamp}.json"
-            
-            # Keep only the last 5 backups to avoid storage bloat
-            ls -t "${UPDATE_DIR}"/builds_backup_*.json 2>/dev/null | tail -n +6 | xargs -r rm
+            cp "${UPDATE_DIR}/builds.json" "${BUILDS_BACKUP_DIR}/builds_backup_${timestamp}.json"
+            echo "✅ Created backup: ${BUILDS_BACKUP_DIR}/builds_backup_${timestamp}.json"
           else
             echo "⚠️ No builds.json to backup (this should not happen)"
             exit 1
@@ -378,6 +386,10 @@ jobs:
         run: |
           UPDATE_VERSION="${{ steps.update.outputs.update_version }}"
           UPDATE_DIR="${{ steps.update.outputs.update_dir }}"
+          # Where 'Create backup of builds.json' put the backup. Exported so the
+          # scan's own fallback for a corrupt builds.json
+          # (DataStore.load_from_backup) looks there too.
+          export BUILDS_BACKUP_DIR="${RUNNER_TEMP}/builds-json-backups"
           # Run the build analysis with update version
           CMD="python -m src.eso_build_o_rama.main --trial-id ${{ steps.trial.outputs.trial_id }} --update-version ${UPDATE_VERSION}"
           echo "Running: ${CMD}"
@@ -387,7 +399,7 @@ jobs:
             echo "❌ Build analysis failed, attempting recovery..."
             
             # Check if we have a backup to restore from
-            latest_backup=$(ls -t "${UPDATE_DIR}"/builds_backup_*.json 2>/dev/null | head -1)
+            latest_backup=$(ls -t "${BUILDS_BACKUP_DIR}"/builds_backup_*.json 2>/dev/null | head -1)
             if [ -n "$latest_backup" ]; then
               echo "🔄 Restoring from backup: $latest_backup"
               cp "$latest_backup" "${UPDATE_DIR}/builds.json"

@@ -25,7 +25,8 @@ ERROR = "::error title=Minify published builds.json::"
 DATA = {
     "trials": {
         "Sanity's Edge": {"builds": [{
-            "zeta": 1, "alpha": -0.0, "mid": [1.5, 1e-07, 1e+20, 12345678901234567890, 0, -3],
+            "zeta": 1, "alpha": -0.0, "mid": [1.5, 1e-07, 1e+20, 12345678901234567890, 0, -3,
+                    323149.53147932113, 92.13655686436076, 0.30000000000000004, 5e-324],
             "name": "Ansuul’s Torment – Ébène 🗡", "quote": 'say "hi" \\ back',
             "control": "tab\there\nline\r\u0001\u001f", "spaces": "  a  :  b , c  ",
             "json_like": '{"x": [1, 2]}', "empty": {}, "none": [], "flags": [True, False, None],

@@ -7,7 +7,8 @@ Minify: every output/<prefix>/builds.json is rewritten in place as compact JSON
 pretty-printed; only the published tree changes. It is lossless: the same
 value, the same key order, and non-ASCII characters written the way the file
 wrote them (DataStore writes them raw with ensure_ascii=False; a file that is
-pure ASCII keeps its \\uXXXX escapes). Running it twice changes nothing.
+pure ASCII keeps its \\uXXXX escapes; a file mixing raw and escaped non-ASCII
+would come out all raw, with the same value). Running it twice changes nothing.
 
 Each file is written to a temporary file in the same directory and moved over
 the original with os.replace, so a file is either fully minified or untouched.

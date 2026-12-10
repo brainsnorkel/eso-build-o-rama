@@ -134,8 +134,8 @@ fails when the committed `output/` plus a current update would be over GitHub
 Pages' 1 GB limit, which the deploy guard enforces, and warns from 850 MB. A
 failure or warning here means publishing less before the flip, not after it (see
 "Published size" in `scripts/README.md`). Deploys that rewrite most published
-files are slow (the u48-u50 re-render took 563 of the 600 seconds a deploy may
-take), so push one archive's freeze or re-render at a time and let a deploy
+files can be slow (the one so far, the u48-u50 re-render, took 563 of the 600
+seconds a deploy may take), so push one archive's freeze or re-render at a time and let a deploy
 finish before pushing the next.
 
 ## 3. Flip the config (soft launch)

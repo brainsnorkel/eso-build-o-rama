@@ -14,7 +14,7 @@ on:
         required: false
         type: string
       deploy_only:
-        description: 'Deploy committed output/ as-is (skip build pipeline). Use for frozen update deploys.'
+        description: 'Deploy committed output/ with builds.json minified (skip build pipeline). Use for frozen update deploys.'
         required: false
         type: boolean
         default: false
@@ -49,7 +49,7 @@ jobs:
       - name: Deploy-only mode notice
         if: inputs.deploy_only == true
         run: |
-          echo '🚀 Deploy-only mode: deploying committed output/ directory as-is'
+          echo '🚀 Deploy-only mode: deploying committed output/ directory (builds.json minified)'
           echo 'Skipping build pipeline (trial detection, API calls, page generation)'
 
       - name: Determine which trial to run
@@ -555,8 +555,9 @@ jobs:
       # about half the bytes (the archives' 130 MB shrink to 61 MB). The
       # committed copies stay pretty-printed; only the uploaded tree changes.
       # No if:, so deploy_only runs publish minified JSON too. It runs after the
-      # recovery artifact is uploaded (that copy stays as the scan wrote it) and
-      # before the guard, which measures the tree as it will be published. A file
+      # recovery artifact is uploaded, so it never touches that copy (which is
+      # already compact when the scan saved nothing and kept the downloaded live
+      # file), and before the guard, which measures the tree as published. A file
       # that is not valid JSON is left unchanged and stops the run here.
       # Standard library only, like the guard.
       - name: Minify published builds.json
@@ -599,7 +600,7 @@ jobs:
       # deploy-pages@v5 allows: it clamps any larger value to its MAX_TIMEOUT
       # and only logs a warning, and GitHub Pages times a deployment out after
       # 10 minutes anyway. It is spelled out because the deploy of the u48-u50
-      # re-render (run 48637587688) spent 563 s of it syncing files; most
+      # re-render (run 48637587688) took 563 s, almost all of it syncing files; most
       # deploys take seconds. A change that rewrites most of the published
       # files can run out of time: split it across deploys (docs/UPDATE_FLIP.md).
       - name: Deploy to GitHub Pages

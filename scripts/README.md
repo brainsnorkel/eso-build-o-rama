@@ -161,7 +161,7 @@ keeps its last good version.
 New updates: the first run of a new update (bootstrap seeds an empty `builds.json`)
 deploys only if its trial has publishable builds, since the guard needs the update's
 index, sitemap and at least one trial; otherwise the next run tries again.
-`deploy_only` deploys the committed `output/` as it is, and passes only if the
+`deploy_only` deploys the committed `output/` (each `builds.json` minified), and passes only if the
 committed `output/index.html` redirects to `active_update` and that update's
 `index.html` is committed. The current update's pages are built by CI and never
 committed, so `deploy_only` is refused while `active_update` is the current update;
@@ -172,8 +172,8 @@ every scan run and it is never committed), so missing pages get GitHub's default
 
 Pages without a social card file only produce a warning annotation. The script
 uses the standard library only, so it also runs in `deploy_only` mode, where
-`--current-prefix` is empty and only the root redirect and the published size are
-checked. Run it locally on a dev build with
+`--current-prefix` is empty and only the root redirect, `404.html` (a warning) and
+the published size are checked. Run it locally on a dev build with
 `python3 scripts/predeploy_guard.py output-dev --current-prefix u51`
 (the root files exist there only after a full run).
 
@@ -184,7 +184,8 @@ deployment times out after 10 minutes. The guard computes, to the byte, the tar
 that `actions/upload-pages-artifact@v5` builds from `output/` (`tar --dereference
 --hard-dereference ... --exclude=.git --exclude=.github --exclude=.[^/]* .`; the
 model in `predeploy_guard.py` matched the artifact of deploy run 48637587688,
-680,263,680 bytes). Symlinks and hard links are stored as full copies, so they
+680,263,680 bytes; when `upload-pages-artifact` changes, re-check the model
+against the "Archive artifact" command in a run log). Symlinks and hard links are stored as full copies, so they
 save nothing (the guard warns about symlinks), and dot-names are never published.
 It prints the size on every run, warns from 850,000,000 bytes and refuses the
 deploy above 1,000,000,000 bytes (the strictest reading of "1 GB": GitHub does not
@@ -194,16 +195,19 @@ as it was, but stops hourly updates until the tree shrinks.
 `tests/test_published_size.py` projects the same size for the committed `output/`
 after the publish transforms, plus an allowance for the current update (the
 larger of the largest committed archive and u51's size on 2026-12-10, 156.2 MB
-after minify), and fails above the same limit. An update flip commits a whole
-archive, so the flip PR that would take the site over fails before any deploy
-does; at the warning line it reports a pytest warning.
+after minify) plus 1 MB for the root pages, and fails above the same limit. An
+update flip commits a whole archive, so the freeze or flip commit that would take
+the site over fails the suite (run before pushing, as `docs/UPDATE_FLIP.md` says,
+and in `tests.yml`) before any deploy does; at the warning line it reports a
+pytest warning.
 
 What to do at the warning line, before the next update flip: publish less. Each
 update's `static/` and the root `static/` hold icons no page references, and the
 archived `builds.json` files are not fetched by any page; dropping or pruning
 those needs no archive re-render. Changes that rewrite most published files (a
-re-render of every archive) are slow to deploy: the u48-u50 re-render took 563
-of the 600 seconds deploy-pages allows, which is its maximum. Split such a change
+re-render of every archive) can be slow to deploy: the one such deploy so far,
+the u48-u50 re-render, took 563 of the 600 seconds deploy-pages allows (its
+maximum). Split such a change
 across deploys, one archive at a time.
 
 ### `publish_transforms.py`
@@ -220,7 +224,10 @@ the step exits 1, which stops the deploy. Committed copies stay pretty-printed
 (diffs stay readable); only the published tree changes. So never run it on a
 checkout's `output/`: it would rewrite the committed archives (and
 `tests/test_published_size.py` fails on a committed compact `builds.json`); run
-it on a copy.
+it on a copy. A `builds.json` taken from a `builds-json-<prefix>` recovery
+artifact is already compact when that run's scan saved nothing (the downloaded
+live file was kept); re-indent it before committing it:
+`python3 -c "import json,sys; p=sys.argv[1]; d=json.load(open(p,encoding='utf-8')); json.dump(d,open(p,'w',encoding='utf-8'),indent=2,ensure_ascii=False)" builds.json`.
 
 ## Archived updates: `regenerate_archive.py`
 

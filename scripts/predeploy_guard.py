@@ -13,7 +13,6 @@ Fails (exit 1) when:
 - the update this run generated (--current-prefix) has no index.html, no
   sitemap.xml, or no readable builds.json with at least one trial.
 - a URL in that update's sitemap has no file, meaning a page failed to render.
-
 - the tar that upload-pages-artifact builds from the tree is over SIZE_LIMIT
   bytes (GitHub Pages: "Published GitHub Pages sites may be no larger than
   1 GB"), or a symlink in the tree cannot be followed. Runs in both modes.
@@ -115,7 +114,7 @@ def check_not_found_page(g: Guard, out: Path) -> None:
 #   the name and a NUL padded to 512);
 # - the archive ends with two zero blocks, padded to a whole 10,240-byte record.
 # This matched the artifact.tar of deploy run 48637587688 to the byte
-# (680,263,680 bytes; 101 names of exactly 100 bytes, 97 of 101).
+# (680,263,680 bytes; 101 names of exactly 100 bytes and 97 of exactly 101).
 TAR_BLOCK = 512
 TAR_RECORD = 20 * TAR_BLOCK
 TAR_NAME_FIELD = 100
@@ -141,8 +140,8 @@ def tar_member_bytes(name: str, size: int) -> int:
 
 
 class PublishedSize:
-    """The artifact tar of a tree: tar_bytes in all, file_bytes of file data in
-    files files, by_top (tar bytes per top-level directory; files at the root
+    """The artifact tar of a tree: tar_bytes in all, file_bytes of data in
+    `files` files, by_top (tar bytes per top-level directory; files at the root
     under "(root files)"), the symlinks followed and the problems (paths tar
     could not archive)."""
 

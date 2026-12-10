@@ -1024,7 +1024,7 @@ class PageGenerator:
             "update_version": update_version,
             "best_player": build.best_player,
             "trial_href": self.TOP_BUILDS_FILE,
-            "page_title": self._get_page_title(build),
+            "page_title": self._get_page_title(build, aggregated=True),
             "meta_description": self._get_meta_description(build, aggregated=True),
             **self._safe_social(Path(filename).stem,
                                 lambda: self._build_social(build, filename, aggregated=True)),
@@ -1560,7 +1560,7 @@ Disallow: /cache/
         return removed
 
     def _role_word(self, player) -> str:
-        role = str(getattr(player, "role", "") or "")
+        role = str(getattr(player, "role", "") or "").strip()
         return self._ROLE_WORDS.get(role.lower(), role.capitalize() or "")
 
     @staticmethod
@@ -1739,13 +1739,29 @@ Disallow: /cache/
             return self._card_social(stem, card, alt + ".")
         return self._safe_social(stem, make)
 
-    def _get_page_title(self, build: CommonBuild) -> str:
-        """Generate SEO-optimized page title for a build."""
-        display_name = build.get_display_name()
-        trial = build.trial_name
-        boss = build.boss_name
-        role = build.best_player.role.upper() if build.best_player else "DPS"
-        return f"{display_name} {role} Build - {trial} {boss} | ESO Build Guide"
+    def _get_page_title(self, build: CommonBuild, aggregated: bool = False) -> str:
+        """A build page's title without the site suffix, its own on every page.
+
+        The skill lines' short names (as the trial tables show them), the role,
+        where the build was seen and its signature sets: 'Curative / Herald /
+        Soldier Healer - Sanity's Edge › Spiral Descender: Perfected Pillager's
+        Profit + Spell Power Cure' ('Top Builds' in place of the trial and boss
+        for an aggregated build). Search results and link previews often show
+        only the first 60-70 characters, so the sets come last. A page's
+        filename is normally built from the same skill lines and sets within
+        one trial and boss, so different page files get different titles
+        (tests/test_page_titles.py checks this). build_page.html adds the
+        suffix for <title> and og:title and uses the title as is for
+        twitter:title. Whitespace in set names is collapsed, and blank or
+        repeated names are skipped.
+        """
+        role = self._role_word(build.best_player) if build.best_player else ""
+        head = " ".join(part for part in (build.get_display_name(abbreviated=True), role) if part)
+        where = "Top Builds" if aggregated else f"{build.trial_name} › {build.boss_name}"
+        stored = build.sets if isinstance(build.sets, (list, tuple)) else []
+        names = {" ".join(str(name).split()) for name in stored if name}
+        sets = " + ".join(sorted(name for name in names if name))
+        return f"{head} - {where}: {sets}" if sets else f"{head} - {where}"
 
     def _get_meta_description(self, build: CommonBuild, aggregated: bool = False) -> str:
         """Meta description for a build page, with the role's own metric."""

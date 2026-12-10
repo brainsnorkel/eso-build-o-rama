@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% import "_macros.html" as m %}
 
-{% block title %}{{ build.get_display_name() }} - {% if is_aggregated %}Top Builds{% else %}{{ build.trial_name }} {{ build.boss_name }}{% endif %} | ESO Build Guide{% endblock %}
+{% block title %}{{ page_title }} | ESO Build Guide{% endblock %}
 
 {% block meta_description %}{{ meta_description }}{% endblock %}
 
@@ -9,11 +9,11 @@
 
 {% block og_type %}article{% endblock %}
 
-{% block og_title %}{{ build.get_display_name() }} - {% if is_aggregated %}Top Builds{% else %}{{ build.trial_name }} {{ build.boss_name }}{% endif %} | ESO Build{% endblock %}
+{% block og_title %}{{ page_title }} | ESO Build{% endblock %}
 
 {% block og_description %}{{ social_description or meta_description }}{% endblock %}
 
-{% block twitter_title %}{{ build.get_display_name() }} - {% if is_aggregated %}Top Builds{% else %}{{ build.trial_name }} {{ build.boss_name }}{% endif %}{% endblock %}
+{% block twitter_title %}{{ page_title }}{% endblock %}
 
 {% block twitter_description %}{{ social_description or meta_description }}{% endblock %}
 

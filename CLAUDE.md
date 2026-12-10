@@ -377,6 +377,14 @@ Multiple layers prevent accidental production deployment from develop:
 
 ## SEO and Social Features
 
+### Page Titles
+
+Each rendered build page has a title of its own. `PageGenerator._get_page_title` names the skill lines (short names, as the trial tables show them), the role, the trial › boss and then the signature sets: "Curative / Herald / Soldier Healer - Sanity's Edge › Spiral Descender: Perfected Pillager's Profit + Spell Power Cure". Top Builds pages say "Top Builds" instead of the trial and boss.
+- The sets come last because search results and link previews often show only the first 60-70 characters.
+- A page's filename is normally built from the same skill lines and sets within one trial and boss, so different page files get different titles. `tests/test_page_titles.py` checks that no two build pages in renders of the fixture or u48-u50 share a title.
+- `<title>` adds " | ESO Build Guide", og:title adds " | ESO Build", and twitter:title uses the bare title.
+- The committed pages of frozen archives (u48-u50) keep their old, often shared titles until they are re-frozen (see "Archived Updates Are Frozen"). u48 pages that its builds.json no longer produces keep them even then, unless `scripts/regenerate_archive.py --clean` removes them.
+
 ### Structured Data
 
 All pages include JSON-LD structured data:

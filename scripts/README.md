@@ -206,8 +206,13 @@ python3 scripts/regenerate_archive.py u50 --clean --output-root /tmp/try   # ren
   are kept, reported, and checked too. It logs how many pages it removed and
   wrote.
 - Archived pages say "archived" in the header, and their footer and Top Builds tile
-  show the freeze date (the latest `last_updated` in `builds.json`) instead of the
-  render time.
+  show the update's end date (`ended` in `data/update_config.json`, e.g.
+  "Update 49 ended 8 June 2026", the same calendar date in every time zone)
+  instead of the render time, and its home page drops the per-trial scan times.
+  An update without `ended` shows its freeze date (the latest `last_updated` in
+  `builds.json`) and the per-trial scan times instead. The script logs the date
+  it used, warns when `ended` is missing, and refuses an `ended` that is not a
+  `YYYY-MM-DD` date.
 
 Freezing an update at a flip: `docs/UPDATE_FLIP.md` step 2.
 Tests: `python3 -m pytest tests/test_archives.py -q`

@@ -17,8 +17,9 @@ checkout under a directory such as ~/development is not development
 mode. An output root outside the repo is checked as an absolute path.
 
 Refuses (exit 2, nothing written or deleted) when the prefix is not in
-data/update_config.json, its status is not "archived", it is the
-current_update (the hourly run renders that one), the output path would put the generator in
+data/update_config.json, its status is not "archived", its "ended" is not a
+YYYY-MM-DD date, it is the current_update (the hourly run renders that one),
+the output path would put the generator in
 development mode ("dev" in it), or <output-root>/<prefix>/builds.json is
 missing, unreadable or holds no readable build. Exits 1 if an error is logged
 while rendering, the render writes no pages, sitemap.xml lists a page that was
@@ -116,6 +117,11 @@ def check_preconditions(prefix: str, output_root: Path) -> tuple:
     if status != "archived":
         raise Refusal(f"{prefix} has status {status!r}, not 'archived': only archived updates are "
                       f"regenerated with this script (the cron renders the current update)")
+    if info.get("ended") is not None:
+        try:
+            PageGenerator.parse_end_date(info["ended"])
+        except ValueError as e:
+            raise Refusal(f"{prefix} in {CONFIG.name}: {e}")
     # The cron renders current_update. An archived update may still be the
     # active_update (the root redirect) during an update flip's soft launch,
     # which is exactly when its frozen pages are regenerated.
@@ -223,6 +229,7 @@ def regenerate(prefix: str, output_root: Path, clean: bool = False) -> int:
                 pg, DataStore(builds_file=str(update_dir / "builds.json")), app_version())
             pruned = pg.prune_social_cards()
             frozen = pg.frozen_at()
+            ended = pg.ended
     finally:
         package_logger.removeHandler(errors)
 
@@ -233,7 +240,11 @@ def regenerate(prefix: str, output_root: Path, clean: bool = False) -> int:
     csvs = sorted(p.name for p in update_dir.glob("*.csv"))
     logger.info(f"{path_prefix}: wrote {len(written)} pages, removed {removed}, "
                 f"{len(pages)} pages now in {update_dir}; {len(csvs)} CSVs; "
-                f"pruned {pruned} unused social cards; freeze date {frozen}")
+                f"pruned {pruned} unused social cards; "
+                + (f"update ended {ended} (last scan {frozen})" if ended else f"freeze date {frozen}"))
+    if not ended:
+        logger.warning(f"{prefix} has no \"ended\" in {CONFIG.name}, so its pages show the last scan "
+                       f"time: set it to the day its successor launched on PC (YYYY-MM-DD) and rerun")
     if links:
         logger.warning(f"{len(links)} symlinked .html files were left alone and not checked: {links[:3]}")
     if stale:

@@ -73,8 +73,10 @@ class PageGenerator:
         self.is_develop = self.is_dev_output(output_dir)
 
         # An archived update (status "archived" in update_config.json) is frozen:
-        # its pages say so and show its freeze date instead of the render time.
+        # its pages say so and show its freeze date instead of the render time,
+        # or the update's end date ("ended") when the config has one.
         self.archived = self.update_status(update_prefix) == "archived"
+        self.ended: Optional[str] = self.end_date(update_prefix) if self.archived else None
         self._frozen_at: Optional[str] = None
 
         # Load boss order from trial_bosses.json
@@ -135,6 +137,9 @@ class PageGenerator:
         if self.archived:
             ctx["archived"] = True
             ctx["generated_date"] = self.frozen_at() or ctx["generated_date"]
+            if self.ended:   # a calendar date, shown as is: no data-utc, no time zone shift
+                ctx["update_ended"] = self.ended
+                ctx["update_ended_text"] = self.end_date_text(self.ended)
         ctx["site_root_url"] = self._site_root() + "/"  # base.html's WebSite JSON-LD
         return ctx
 
@@ -143,22 +148,63 @@ class PageGenerator:
         """Development mode (github.io URLs, [DEV] titles): 'dev' in the output path."""
         return "dev" in str(output_dir).lower()
 
+    UPDATE_CONFIG = Path(__file__).parent.parent.parent / "data" / "update_config.json"
+
+    @classmethod
+    def update_info(cls, update_prefix: str) -> Dict[str, Any]:
+        """The entry in data/update_config.json's "updates" whose key or
+        path_prefix is update_prefix; {} if none or unreadable."""
+        if not update_prefix:
+            return {}
+        try:
+            updates = json.loads(cls.UPDATE_CONFIG.read_text(encoding="utf-8")).get("updates", {})
+        except (OSError, ValueError, AttributeError) as e:
+            logger.warning(f"Could not read {cls.UPDATE_CONFIG}: {e}")
+            return {}
+        for key, info in updates.items():
+            if update_prefix in (key, info.get("path_prefix")):
+                return info
+        return {}
+
     @classmethod
     def update_status(cls, update_prefix: str) -> str:
         """The status ("active", "archived", ...) in data/update_config.json of the
         update whose key or path_prefix is update_prefix; "" if none."""
-        if not update_prefix:
-            return ""
-        config_file = Path(__file__).parent.parent.parent / "data" / "update_config.json"
+        return str(cls.update_info(update_prefix).get("status", ""))
+
+    @staticmethod
+    def parse_end_date(value: Any) -> str:
+        """An update's "ended" value as a checked 'YYYY-MM-DD' string; ValueError
+        if it is anything else."""
+        text = str(value)
+        if re.fullmatch(r"\d{4}-\d{2}-\d{2}", text):
+            try:
+                datetime.strptime(text, "%Y-%m-%d")   # a real day of a real month
+                return text
+            except ValueError:
+                pass
+        raise ValueError(f"ended {value!r} is not a YYYY-MM-DD date")
+
+    @classmethod
+    def end_date(cls, update_prefix: str) -> Optional[str]:
+        """The update's end date ('YYYY-MM-DD', the "ended" key in
+        data/update_config.json: the day its successor launched); None if it has
+        none or it is not a date (logged)."""
+        value = cls.update_info(update_prefix).get("ended")
+        if value is None:
+            return None
         try:
-            updates = json.loads(config_file.read_text(encoding="utf-8")).get("updates", {})
-        except (OSError, ValueError, AttributeError) as e:
-            logger.warning(f"Could not read {config_file}: {e}")
-            return ""
-        for key, info in updates.items():
-            if update_prefix in (key, info.get("path_prefix")):
-                return str(info.get("status", ""))
-        return ""
+            return cls.parse_end_date(value)
+        except ValueError as e:
+            logger.warning(f"Ignoring the end date of {update_prefix}: {e}")
+            return None
+
+    @staticmethod
+    def end_date_text(ended: str) -> str:
+        """'2026-06-08' -> '8 June 2026'. A calendar date, not an instant: the same
+        for every reader whatever their time zone."""
+        day = datetime.strptime(ended, "%Y-%m-%d")
+        return f"{day.day} {day:%B} {day.year}"
 
     @staticmethod
     def latest_last_updated(trials: Dict[str, Any]) -> Optional[str]:

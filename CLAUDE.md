@@ -199,6 +199,7 @@ There is no response cache (removed in Oct 2025, see `docs/CACHE_REMOVAL.md`): e
 - `current_update` is what the cron generates; `active_update` is where the root redirect points
 - Every update carries its ESO Logs ranking `partition`; never flip without one
 - Switching updates: follow `docs/UPDATE_FLIP.md` (freeze the outgoing update first)
+- An archived update may carry `ended` (`YYYY-MM-DD`, the day its successor launched on PC); its pages show that date, not the last scan time
 
 **data/trials.json**:
 - List of trials with IDs, names, abbreviations

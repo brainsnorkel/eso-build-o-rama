@@ -160,7 +160,9 @@
     <!-- TL;DR tile (first position) -->
     <a href="tldr-top-builds.html" class="tile has-art art-top" style="--art: url('static/trial-backgrounds/top-builds.png');" aria-labelledby="tile-top-name"{% if generated_date or aggregated_builds %} aria-describedby="{% if generated_date %}tile-top-time{% endif %}{% if generated_date and aggregated_builds %} {% endif %}{% if aggregated_builds %}tile-top-body{% endif %}"{% endif %}>
         <h3 id="tile-top-name">Top Builds</h3>
-        {% if generated_date %}
+        {% if update_ended %}
+        <div class="tile-time" id="tile-top-time">{% if update_label %}{{ update_label }} ended{% else %}Ended{% endif %} <time datetime="{{ update_ended }}">{{ update_ended_text }}</time></div>
+        {% elif generated_date %}
         <div class="tile-time" id="tile-top-time"><span class="trial-timestamp" data-utc="{{ generated_date }}">{{ generated_date }}</span></div>
         {% endif %}
         {% if aggregated_builds %}
@@ -190,10 +192,10 @@
     <!-- One tile per trial -->
     {% for trial in trials %}
     {% set bg = trial.name|trial_background_image %}
-    {% set tid = 'tile-' ~ loop.index %}
-    <a href="{{ trial.href }}" class="tile{% if bg %} has-art art-top{% endif %}"{% if bg %} style="--art: url('{{ bg }}');"{% endif %} aria-labelledby="{{ tid }}-name" aria-describedby="{% if trial.last_updated %}{{ tid }}-time {% endif %}{{ tid }}-body">
+    {% set tid = 'tile-' ~ loop.index %}{% set scanned = trial.last_updated and not update_ended %}{# an archive with an end date shows that, not scan times #}
+    <a href="{{ trial.href }}" class="tile{% if bg %} has-art art-top{% endif %}"{% if bg %} style="--art: url('{{ bg }}');"{% endif %} aria-labelledby="{{ tid }}-name" aria-describedby="{% if scanned %}{{ tid }}-time {% endif %}{{ tid }}-body">
         <h3 id="{{ tid }}-name">{{ trial.name }}</h3>
-        {% if trial.last_updated %}
+        {% if scanned %}
         <div class="tile-time" id="{{ tid }}-time"><span class="trial-timestamp" data-utc="{{ trial.last_updated }}">{{ trial.last_updated }}</span></div>
         {% endif %}
         {% if trial.has_data %}

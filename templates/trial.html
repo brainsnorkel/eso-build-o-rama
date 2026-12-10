@@ -115,6 +115,32 @@
                 width: 7rem;
             }
         }
+        {%- if trial_name == 'Top Builds' %}
+        {#- Top Builds rows (bead 1mp): the build name is plain text, and the Build
+            link names the trial and the boss of the page it opens, one muted line
+            each, which wrap only when a name is wider than the column. From 1024px
+            the Links column is 144px (9rem at the default text size), room for
+            "Trial ›" and most boss names on one line each. It grows with the text
+            only once 7rem is wider, so with large text the other columns keep the
+            room they have on trial pages (at 200% text, 9rem pushed their text
+            into the next cell). Narrower screens keep 7rem, or the other columns
+            would get too narrow. Only this page gets these rules. #}
+
+        /* Top Builds: plain build names; the Build link names its trial and boss */
+        .trial-table span.build-name {
+            color: var(--text-heading);
+        }
+
+        .trial-links .cell-sub {
+            white-space: normal;
+        }
+
+        @media (min-width: 1024px) {
+            .trial-table .c-links {
+                width: max(7rem, 144px);
+            }
+        }
+        {%- endif %}
 
         @media (max-width: 768px) {
             .encounter-nav a {
@@ -171,9 +197,17 @@
             {%- set best = build.best_player %}
             {%- set href = build|build_href %}
             {%- set sig_sets = build.get_sorted_sets() %}
+            {#- A Top Builds row (build.is_aggregated) counts the build over every
+                trial and boss, but href is the build's page for one trial and boss,
+                where its top player was found (the same build.trial_name and
+                boss_name build_href uses). The Build link names them, and the build
+                name is plain text: as a link it would open that page unannounced
+                (bead 1mp). The link's label starts with its visible words, with
+                commas for "›" (WCAG 2.5.3, label in name). -#}
+            {%- set aggregated = build.is_aggregated %}
             <tr>
                 <td data-label="Role">{{ m.role_icon(best.role if best else '') }}</td>
-                <td data-label="Build">{{ m.build_name(build, abbreviated=True, href=href, mouse_only=True) }}</td>
+                <td data-label="Build">{{ m.build_name(build, abbreviated=True, href=none if aggregated else href, mouse_only=True) }}</td>
                 <td data-label="Signature sets">{{ m.set_list(sig_sets, build|mythic_share) }}</td>
                 <td data-label="Frequency">{{ m.frequency(build|frequency) }}</td>
                 <td data-label="Top player">
@@ -182,7 +216,8 @@
                 </td>
                 <td data-label="Links">
                     <div class="trial-links">
-                        <a href="{{ href }}" class="trial-build-link" aria-label="View build page: {{ build.get_display_name(abbreviated=True) }}{% if sig_sets %}, {{ sig_sets|join(' + ') }}{% endif %}">Build</a>
+                        <a href="{{ href }}" class="trial-build-link" aria-label="{% if aggregated %}Build, {{ build.trial_name }}, {{ build.boss_name }}{% else %}View build page{% endif %}: {{ build.get_display_name(abbreviated=True) }}{% if sig_sets %}, {{ sig_sets|join(' + ') }}{% endif %}">Build
+                        {%- if aggregated %} <span class="cell-sub">{{ build.trial_name }}&nbsp;›</span> <span class="cell-sub">{{ build.boss_name }}</span>{% endif %}</a>
                         {%- if best %}
                         {{ m.ext_link(best.player_url, 'ESO Logs', 'trial-esologs-link', label='View ' ~ (best.display_handle() or best.character_name or 'the top player') ~ ' on ESO Logs') }}
                         {%- endif %}

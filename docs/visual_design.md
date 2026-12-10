@@ -196,6 +196,14 @@ title. Contrast ratios for every pair are in `color_contrast_verification.md`.
   - All sections use one table: Role | Build | Signature sets | Frequency | Top
     player | Links. Links holds "Build" (the local page) and "ESO Logs ↗" (the top
     player's fight).
+  - Top Builds rows count a build over every trial and boss, but "Build" opens
+    the build's page for one trial and boss, where its top player was found. So
+    the link names them under "Build" on two muted lines (`.cell-sub`):
+    "Rockgrove ›" (a no-break space keeps "›" with the trial, unless "Trial ›"
+    alone is wider than the line, as with 200% text on the narrowest phones) and
+    "Basks-In-Snakes". A line wraps only when a name is wider than the column.
+    The build name is plain text in the heading colour, not a second link to
+    that page.
   - Frequency (`m.frequency`) reads "P players" over "R reports", each counted
     once. Tables sort on entries (one per ranked appearance), so when a player
     has several the cell leads with them, one count per line: "48 entries",
@@ -244,13 +252,13 @@ title. Contrast ratios for every pair are in `color_contrast_verification.md`.
 
 ## Responsive breakpoints
 
-Desktop is the default. The `min-width: 1024px` queries are for the artwork panel and the four-column build facts.
+Desktop is the default. The `min-width: 1024px` queries are for the artwork panel, the four-column build facts and the Top Builds Links column.
 
 | Query | What changes |
 |---|---|
-| `min-width: 1024px` | `.art-right` heroes: the art becomes a right-hand panel `min(55%, 40rem)` faded in from the left; the card's children are capped at `calc(100% - var(--art-width))`; padding-top returns to `--sp-5`. Narrower screens show the art as a `--art-band` band above the content. Build facts in 4 columns |
+| `min-width: 1024px` | `.art-right` heroes: the art becomes a right-hand panel `min(55%, 40rem)` faded in from the left; the card's children are capped at `calc(100% - var(--art-width))`; padding-top returns to `--sp-5`. Narrower screens show the art as a `--art-band` band above the content. Build facts in 4 columns. Top Builds: Links `max(7rem, 144px)`, 9rem at the default text size, room for "Trial ›" and most boss names on a line each; with larger text it grows only once 7rem is wider, so the other columns keep their room |
 | `min-width: 769px` and `max-width: 1023px` | `th`/`td` padding 8px 10px |
-| `min-width: 769px` | Trial tables use `table-layout: fixed` with column widths: Role 3rem, Frequency 6.5rem, Links 7rem. Build facts in 2 columns (4 from 1024px). Other players limited to 45rem |
+| `min-width: 769px` | Trial tables use `table-layout: fixed` with column widths: Role 3rem, Frequency 6.5rem, Links 7rem (Top Builds: `max(7rem, 144px)` from 1024px). Build facts in 2 columns (4 from 1024px). Other players limited to 45rem |
 | `max-width: 768px` | See the mobile layout below |
 | `max-width: 360px` | Ability tiles drop to 2 columns, so long names do not split mid-word |
 
@@ -268,8 +276,9 @@ Desktop is the default. The `min-width: 1024px` queries are for the artwork pane
 - **Touch targets**:
   - Header nav links, breadcrumb links, encounter links and `.btn` are at least
     44px tall.
-  - Links in the "Links" and "ESO Logs" cells are 44px tall, with a 1px
-    `--control-border` outline.
+  - Links in the "Links" and "ESO Logs" cells are at least 44px tall, with a
+    1px `--control-border` outline. On Top Builds the box around "Build" also
+    holds its trial and boss lines.
   - Other content links in cells and facts get 4px vertical padding, which gives
     targets of 24px or more.
 - **Grids**: ability tiles use 3 columns; facts use `minmax(140px, 1fr)`, with a

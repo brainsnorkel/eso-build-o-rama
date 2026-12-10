@@ -14,10 +14,11 @@ current templates (after the 2026 UI refresh) do. Shared markup lives in
   with a 2px offset. Mouse focus draws no ring. On phones `.table-wrap` keeps 5px
   of room inside its overflow clip, so rings on links at a row's edge stay whole.
 - **Tab order**: follows the visual order.
-- **Duplicate links**: on trial and Top Builds tables, the build name repeats the
-  row's "Build" link. It is taken out of the tab order and hidden from assistive
-  technology (`tabindex="-1" aria-hidden="true"`), and an sr-only copy keeps the
-  name readable in the cell.
+- **Duplicate links**: on trial tables, the build name repeats the row's "Build"
+  link. It is taken out of the tab order and hidden from assistive technology
+  (`tabindex="-1" aria-hidden="true"`), and an sr-only copy keeps the name
+  readable in the cell. On Top Builds the name is plain text: as a link it would
+  open the build's page for one trial and boss without saying so (see Tables).
 
 ## Landmarks and headings
 
@@ -87,6 +88,14 @@ current templates (after the 2026 UI refresh) do. Shared markup lives in
 - Row "Build" links have an `aria-label` such as "View build page: <name>, <set> +
   <set>", so within a section one link name never leads to two different build
   pages. Build Finder links keep their "View Build: …" labels.
+- A Top Builds row counts its build over every trial and boss, but its links open
+  the build's page for one trial and boss, where its top player was found. The
+  Build link names them inside the link, on two muted lines under "Build"
+  ("Rockgrove ›", "Basks-In-Snakes"), so hover, the focus ring and the phone's
+  bordered box cover them, and in its label: "Build, Rockgrove, Basks-In-Snakes:
+  <name>, <set> + <set>". The label starts with the visible words, in the same
+  order, so it contains the link's visible text (WCAG 2.5.3, label in name). It
+  uses commas for "›", which screen readers read in different ways or skip.
 
 ## Visual
 
@@ -116,6 +125,16 @@ current templates (after the 2026 UI refresh) do. Shared markup lives in
   - `data-label` on every `td`;
   - the new-tab note on every new-tab link;
   - that no "Build" link label leads to two different pages within a section;
+  - that every row's "Build" link label contains the link's visible words, in
+    order (WCAG 2.5.3);
+  - that each Top Builds "Build" link names, visibly and in its label, the trial
+    and boss of the page it opens, and that this page's model player is the
+    row's top player;
+  - that no CSS rule on the Top Builds page hides those trial and boss lines
+    (`display: none`, `visibility: hidden`, `clip`, a zero font size or
+    opacity), on any screen;
+  - that trial and boss names with `"`, `<`, `&` or `'` are escaped once in the
+    Top Builds "Build" link;
   - visible text with sr-only content excluded;
   - each 2-piece line as a screen reader gets it (`aria-hidden` parts left out,
     sr-only text kept).

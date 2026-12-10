@@ -4,6 +4,7 @@ Data persistence module for storing trial build data incrementally.
 
 import json
 import logging
+import os
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Dict, List, Optional, Any
@@ -11,6 +12,11 @@ from typing import Dict, List, Optional, Any
 from .models import CommonBuild, PlayerBuild
 
 logger = logging.getLogger(__name__)
+
+# Where load_from_backup() looks for builds_backup_*.json when given no path.
+# The deploy workflow keeps its backup out of output/ (all of output/ is
+# published) and exports this for the scan; unset, it looks next to builds.json.
+BACKUP_DIR_ENV = "BUILDS_BACKUP_DIR"
 
 
 class CorruptedBuildsFileError(Exception):
@@ -87,7 +93,8 @@ class DataStore:
         Load builds data from a backup file.
         
         Args:
-            backup_path: Optional path to backup file. If None, tries to find latest backup.
+            backup_path: Optional path to backup file. If None, tries to find latest backup
+                in $BUILDS_BACKUP_DIR, or next to builds.json when that is unset.
             
         Returns:
             Dictionary with trial data structure
@@ -97,8 +104,8 @@ class DataStore:
             FileNotFoundError: If no backup file found
         """
         if backup_path is None:
-            # Try to find latest backup in same directory
-            backup_dir = self.builds_file.parent
+            # Try to find latest backup in $BUILDS_BACKUP_DIR, else in same directory
+            backup_dir = Path(os.environ.get(BACKUP_DIR_ENV) or self.builds_file.parent)
             backup_files = sorted(backup_dir.glob("builds_backup_*.json"), reverse=True)
             if not backup_files:
                 raise FileNotFoundError(f"No backup files found in {backup_dir}")

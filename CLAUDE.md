@@ -247,8 +247,8 @@ Index 13 (13:04 UTC only) → Ossein Cage
 ### Workflow Steps
 
 1. Calculate trial index from current UTC hour
-2. Download existing `builds.json` from live site
-3. Create timestamped backup (keeps last 5)
+2. Download existing `builds.json` from live site and validate it (a JSON object whose `trials` is an object). If the download failed or the file is invalid, restore it from the newest `builds-json-<prefix>` artifact of the last 5 successful runs; if that fails too, the run stops before the scan and the live site stays as it was. GitHub runs `run:` scripts with `bash -e`, so the validation's `python3` is an `if` condition: a bare failing command would end the step before it records `is_valid`, and the restore would never run
+3. Create a timestamped backup in `$RUNNER_TEMP/builds-json-backups/`, never under `output/` (everything in `output/` is uploaded to GitHub Pages). If the scan fails, the step restores `builds.json` from it and fails the run; the scan's own fallback for a corrupt `builds.json` (`DataStore.load_from_backup`) finds it through `BUILDS_BACKUP_DIR`
 4. Run scan for determined trial
 5. Validate builds.json structure and content
 6. Copy static icons into the update's output

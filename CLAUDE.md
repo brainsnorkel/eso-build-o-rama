@@ -77,6 +77,7 @@ gh run view <run_id> --log
 - Build slug format: `subclass1-subclass2-subclass3-set1-set2`
 - Normalization: lowercase, no spaces, no apostrophes
 - Example: `ardent-ass-herald-deadly-strike-perfected-ansuuls-torment`
+- Complete 2-piece sets (`GameData.complete_two_piece_sets`, such as a monster head and shoulders or an arena weapon pair) are display-only attributes, like the mythic: never part of the slug, page filenames, the (trial, boss, slug) consolidation key, thresholds or the Top Builds key, for any role. Guards in `tests/test_game_data.py`: slugs and signature sets recomputed from stored gear, the stored signature sets, and a scan of players who differ only in their 2-piece sets (one build, which passes its threshold); in `tests/test_page_render.py`: the archive URL contract (sitemaps, page names, Top Builds pages). Decision record, rule and pins: `docs/COMPLETE_2PC_SETS_PLAN.md`
 
 **Build Consolidation Algorithm**:
 - Group all players by (trial, boss, build_slug)

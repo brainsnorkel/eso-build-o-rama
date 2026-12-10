@@ -131,11 +131,14 @@ title. Contrast ratios for every pair are in `color_contrast_verification.md`.
   a visible `.tag-mythic` reading "Mythic" (1px `--mythic-border`, padding 0 5px,
   4px radius).
   - The share is "worn by N of M players". In tables it is a `title` plus sr-only
-    text; in the build page Sets fact it is visible muted text ("worn by N of M"),
-    which may wrap after "worn by" ("N of M" is joined by no-break spaces).
+    text; in the build page Sets fact it is the same `title` plus visible muted
+    text ("worn by N of M"), which may wrap after "worn by" ("N of M" is joined
+    by no-break spaces).
   - M is the row's and the page's player count (each player once). Aggregated
     (Top Builds) entries show no count, nor does a build whose stored player
-    list is shorter than its count (it cannot be counted).
+    list is shorter than its count (it cannot be counted), nor a build with
+    one player: "worn by 1 of 1" would only say that the model wears it, so
+    M is always 2 or more.
   - The mythic is found from the gear `set_id` (sets.json type "Mythic", falling
     back to a name match). Without game data, no mythic is shown.
 - **Player** (`m.player_cell`): `.player-handle` (600, `--text`) above
@@ -261,7 +264,8 @@ follows the site's rules:
     Assassination and Dawn's Wrath"), the model player's class masteries when
     any were seen ("Masteries: Above and Beyond · An Eye for Exploitation",
     muted, under the class line), trial › boss, the two sets and the mythic
-    with "worn by N of M" (players, as the page counts them), and in a reserved
+    with "worn by N of M" (players, as the page counts them; left out where
+    the page shows none, as for a build with one player), and in a reserved
     right column the model player's metric with its own unit (DPS, HPS or CPM),
     handle and popularity; the column's last line sits level with the last set
     row. With masteries and a two-line title the divider rule gives way to a

@@ -9,6 +9,7 @@ build_href registered by PageGenerator.
 
 import copy
 import json
+import logging
 import sys
 from pathlib import Path
 from unittest import mock
@@ -27,6 +28,8 @@ from src.eso_build_o_rama.models import (  # noqa: E402
     CommonBuild,
     GearPiece,
     PlayerBuild,
+    distinct_player_count,
+    share_total,
 )
 from src.eso_build_o_rama.page_generator import PageGenerator  # noqa: E402
 
@@ -496,6 +499,79 @@ def test_mythic_share_aggregated_build_has_no_counts(gen_synth):
     }
 
 
+def test_mythic_share_one_player_has_no_counts(gen_synth):
+    """The one-player rule: a build only one player used lists the mythic with
+    no "worn by 1 of 1", however many entries that player has."""
+    best = make_player(player_name="@best", gear=[mythic_piece()])
+    again = make_player(player_name="@best", character_name="Alt", gear=[set_piece()])
+    anon = make_player(player_name="nil", character_name="Anonymous 5", gear=[mythic_piece()])
+    anon.report_code = "R1"
+    anon_again = copy.copy(anon)
+    no_counts = {"name": "Thrassian Stranglers", "worn_by": None, "total": None}
+    for model, players in ((best, [best]), (best, [best, again]), (anon, [anon, anon_again])):
+        build = CommonBuild(best_player=model, all_players=players)
+        assert gen_synth._mythic_share(build) == no_counts, players
+    # A second player brings the counts back, even one without the mythic.
+    other = make_player(player_name="@other", gear=[set_piece()])
+    assert gen_synth._mythic_share(CommonBuild(best_player=best, all_players=[best, again, other])) == {
+        "name": "Thrassian Stranglers", "worn_by": 1, "total": 2,
+    }
+
+
+def test_distinct_player_count():
+    """Players once each by identity_key; None without a whole list to count."""
+    a = make_player(player_name="@a")
+    a_alt = make_player(player_name="@a", character_name="Alt")
+    anon_r1 = make_player(player_name="nil", character_name="Anonymous 5")
+    anon_r2 = make_player(player_name="NIL", character_name="Anonymous 5")
+    anon_r1.report_code, anon_r2.report_code = "R1", "R2"
+    assert distinct_player_count(CommonBuild(all_players=[a, a_alt, anon_r1, anon_r2])) == 3
+    assert distinct_player_count(CommonBuild(all_players=[a, a_alt])) == 1
+    assert distinct_player_count(CommonBuild(all_players=[])) is None
+    assert distinct_player_count(CommonBuild(all_players=[a, anon_r1], count=5)) is None
+    whole = CommonBuild(all_players=[a, a_alt, anon_r1], count=3)
+    assert distinct_player_count(whole) == PageGenerator._player_count(whole) == 2
+
+
+def test_share_total():
+    """The one-player rule in one place: a share's M is the build's different
+    players when there are 2 or more and the build is not aggregated, else
+    None. The tables still count a one-player build's player."""
+    a = make_player(player_name="@a")
+    a_alt = make_player(player_name="@a", character_name="Alt")
+    b = make_player(player_name="@b")
+    assert share_total(CommonBuild(all_players=[a, a_alt, b])) == 2
+    one = CommonBuild(all_players=[a, a_alt])                     # one player, two entries
+    assert share_total(one) is None and PageGenerator._player_count(one) == 1
+    assert share_total(CommonBuild(all_players=[a])) is None
+    assert share_total(CommonBuild(all_players=[a, b], count=5)) is None    # cannot be counted
+    assert share_total(CommonBuild(all_players=[a, b], is_aggregated=True)) is None
+    assert share_total(CommonBuild()) is None
+
+
+def test_player_counters_never_raise(caplog):
+    """Trial pages render without a try, so neither counter raises: a list it
+    cannot read (or a count that is not a number) counts as no list, logged
+    as an error; no list at all is not an error."""
+    unreadable = [
+        CommonBuild(build_slug="dict-entry", all_players=[{"player_name": "@a"}]),
+        CommonBuild(build_slug="none-entry", all_players=[make_player(), None]),
+        CommonBuild(build_slug="odd-count", all_players=[make_player()], count="many"),
+        Environment().undefined(name="build"),
+    ]
+    for counter in (distinct_player_count, share_total):
+        for build in unreadable:
+            caplog.clear()
+            with caplog.at_level(logging.ERROR):
+                assert counter(build) is None
+            assert [rec.levelno for rec in caplog.records] == [logging.ERROR], (counter.__name__, build)
+        for build in (None, object(), CommonBuild()):
+            caplog.clear()
+            with caplog.at_level(logging.ERROR):
+                assert counter(build) is None
+            assert not caplog.records, (counter.__name__, build)
+
+
 
 # ------------------------------------------------- slot_label filter
 
@@ -608,8 +684,12 @@ def test_helpers_never_raise_on_stored_data(dataset, generator, gen_none):
         if mythic:
             with_mythic += 1
             assert share["name"] == mythic
-            if build.all_players and not build.is_aggregated:
-                assert 1 <= share["worn_by"] <= share["total"] == len({p.identity_key() for p in build.all_players})
+            # Counts iff the list is whole, the build is not aggregated and
+            # at least 2 different players used it (the one-player rule).
+            players = len({p.identity_key() for p in build.all_players})
+            countable = bool(build.all_players) and build.count == len(build.all_players)
+            if countable and not build.is_aggregated and players >= 2:
+                assert 1 <= share["worn_by"] <= share["total"] == players
             else:
                 assert share["worn_by"] is None and share["total"] is None
         else:

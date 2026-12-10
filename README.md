@@ -477,7 +477,7 @@ eso-build-o-rama/
 │   └── trial_bosses.json             # Boss lists per trial
 ├── docs/                             # Additional documentation
 ├── output/                           # Production output (main): tracks the frozen
-│                                     # archives (u48-u50), root files and static/icons;
+│                                     # archives (u48-u50) and root files;
 │                                     # the current update is built by CI, not tracked
 ├── output-dev/                       # Development output (gitignored)
 ├── src/eso_build_o_rama/
@@ -554,7 +554,7 @@ git push origin main
 
 | Branch    | Output Dir    | Git Tracked | Deployed |
 |-----------|---------------|-------------|----------|
-| main      | `output/`     | Frozen archives (u48-u50), root files, static/icons | Yes (GitHub Pages) |
+| main      | `output/`     | Frozen archives (u48-u50), root files | Yes (GitHub Pages) |
 | develop   | `output-dev/` | No (gitignored) | No |
 
 ### Testing Checklist

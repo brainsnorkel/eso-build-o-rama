@@ -34,7 +34,12 @@ scripts/regenerate_archive.py and the archived mode of the pages (o56).
   canonical and og:url are https://esobuild.com/<prefix>/<file>, its JSON-LD
   parses and has no HTML entities, sitemap.xml lists exactly the committed
   pages but the Top Builds build pages (tldr-<build>.html, which the
-  generator leaves out of every sitemap), and no two pages share a <title>.
+  generator leaves out of every sitemap), no two pages share a <title>, and
+  every same-site URL in a page's markup (src, href, srcset, CSS url(),
+  og:image and twitter:image), resolved against the page's own URL as a
+  browser resolves it, is a file under output/. URLs into the current update
+  and the root pages are skipped: CI generates those. A tmp update checks
+  that the resolution finds a missing file however its URL is written.
 
 Nothing under output/ is written: the committed u50 builds.json is read and
 copied to tmp, and every render goes to a tmp directory.
@@ -53,6 +58,7 @@ import tempfile
 import textwrap
 from datetime import datetime, timezone
 from pathlib import Path
+from urllib.parse import unquote, urljoin, urlsplit
 
 import pytest
 from bs4 import BeautifulSoup
@@ -979,11 +985,63 @@ def _title_problems(update_dir: Path, prefix: str) -> list:
     return problems
 
 
+REFERENCE = re.compile(r"""\b(?:src|href)\s*=\s*["']([^"']*)["']""", re.I)
+SRCSET = re.compile(r"""\bsrcset\s*=\s*["']([^"']*)["']""", re.I)
+CSS_URL = re.compile(r"""url\(\s*["']?([^"')]*)["']?\s*\)""", re.I)
+META_IMAGE = re.compile(r"""<meta\b[^>]*\b(?:property|name)\s*=\s*["'](?:og:image|twitter:image)["'][^>]*>""", re.I)
+CONTENT = re.compile(r"""\bcontent\s*=\s*["']([^"']*)["']""", re.I)
+
+
+def _references(text: str) -> list:
+    """Every URL in a page's markup that a browser or crawler fetches or
+    follows: src, href, srcset candidates, CSS url(), and the og:image and
+    twitter:image meta tags, entity-decoded (sanity&#x27;s-edge-... is a file
+    name, not a fragment). URLs a script builds are not seen; no archive page
+    builds one (only the root 404 page does)."""
+    refs = REFERENCE.findall(text) + CSS_URL.findall(text)
+    refs += [candidate.split()[0] for value in SRCSET.findall(text)
+             for candidate in value.split(",") if candidate.strip()]
+    refs += [m.group(1) for tag in META_IMAGE.findall(text) for m in [CONTENT.search(tag)] if m]
+    return [html.unescape(ref).strip() for ref in refs]
+
+
+def _current_prefix(config: Path = CONFIG) -> str:
+    cfg = json.loads(config.read_text(encoding="utf-8"))
+    return predeploy_guard.update_prefix(cfg, cfg["current_update"])
+
+
+def _asset_problems(update_dir: Path, prefix: str) -> list:
+    """Every same-site URL a page references, resolved against the page's own
+    URL as a browser resolves it, is a file under the output root (a directory
+    URL means its index.html). URLs into the current update and the root pages
+    are not checked: CI generates those on every run. This is what makes it safe
+    to stop publishing files no page references (the root static/ copy, an
+    update's unused icons)."""
+    out, current, problems = update_dir.parent, _current_prefix(), {}
+    for page in _pages(update_dir):
+        base = f"{SITE}/{prefix}/{page.name}"
+        for ref in _references(page.read_text(encoding="utf-8")):
+            url = urlsplit(urljoin(base, ref))
+            if f"{url.scheme}://{url.netloc}" != SITE:
+                continue
+            path = unquote(url.path)
+            if path.endswith("/"):
+                path += "index.html"
+            rel = path.lstrip("/")
+            if rel.split("/")[0] == current or rel in ROOT_PAGES:
+                continue
+            if not (out / rel).is_file():   # follows symlinks, as the upload's tar does
+                problems.setdefault(path, page.name)
+    return [f"{path} (first referenced by {name}) is not a file under {out}"
+            for path, name in sorted(problems.items())]
+
+
 COMMITTED_ARCHIVE_CHECKS = {
     "canonical_and_og_url": _url_problems,
     "json_ld": _json_ld_problems,
     "sitemap": _sitemap_problems,
     "unique_titles": _title_problems,
+    "referenced_files_exist": _asset_problems,
 }
 
 
@@ -998,3 +1056,34 @@ def test_the_config_archives_the_committed_updates():
 def test_committed_archive(prefix, check):
     problems = COMMITTED_ARCHIVE_CHECKS[check](ROOT / "output" / prefix, prefix)
     assert not problems, f"{len(problems)} problems:\n" + "\n".join(problems[:20])
+
+
+def test_the_referenced_files_check_resolves_like_a_browser(tmp_path):
+    """The check finds a missing file however the page spells its URL, and
+    passes the forms that resolve to a file that is there."""
+    current = _current_prefix()
+    update = tmp_path / "u40"
+    (update / "static" / "icons").mkdir(parents=True)
+    (update / "cards").mkdir()
+    for name in ("static/icons/here.png", "cards/page.png", "sanity's-edge.html", "index.html"):
+        (update / name).write_bytes(b"x")
+    (tmp_path / "shared.css").write_text("x")
+    good = (
+        '<html><head><meta property="og:image" content="https://esobuild.com/u40/cards/page.png">'
+        '<link rel="stylesheet" href="/shared.css"><link rel="canonical" href="https://esobuild.com/u40/page.html">'
+        '</head><body style="background: url(\'static/icons/here.png\')">'
+        '<img src="static/icons/here.png" srcset="./static/icons/here.png 1x, static/icons/here.png 2x">'
+        '<a href="sanity&#x27;s-edge.html#top">t</a><a href="./">home</a><a href="#x">x</a>'
+        f'<a href="../{current}/anything.html">current</a><a href="../index.html">root</a>'
+        '<a href="https://eso-hub.com/en/sets/x">hub</a><a href="mailto:a@b.c">m</a></body></html>')
+    (update / "page.html").write_text(good, encoding="utf-8")
+    assert _asset_problems(update, "u40") == []
+
+    bad = ('<html><head><meta name="twitter:image" content="cards/gone.png"></head><body>'
+           '<img src="../static/icons/root.png"><img src="https://esobuild.com/u40/static/icons/gone%20x.png">'
+           '<div style="background:url(static/icons/css.png)"></div>'
+           '<img srcset="static/icons/here.png 1x, static/icons/big.png 2x"><a href="u39-page.html">x</a></body></html>')
+    (update / "bad.html").write_text(bad, encoding="utf-8")
+    missing = {problem.split(" (first referenced")[0] for problem in _asset_problems(update, "u40")}
+    assert missing == {"/static/icons/root.png", "/u40/static/icons/gone x.png", "/u40/static/icons/css.png",
+                       "/u40/static/icons/big.png", "/u40/cards/gone.png", "/u40/u39-page.html"}, missing

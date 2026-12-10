@@ -134,7 +134,7 @@ gh run view <run_id> --log
 - Outputs to `output/` directory
 - Deploys from the hourly cron (:04 UTC) or a manual workflow dispatch; a push or merge alone deploys nothing
 - Deploys to esobuild.com via GitHub Pages
-- `output/` tracks the frozen archives (u48-u50), the four root files and `static/icons`; the current update (u51) is built by CI and is not tracked
+- `output/` tracks the frozen archives (u48-u50, each with its own `static/icons`) and the four root files; the current update (u51) is built by CI and is not tracked
 
 **Development Branch** (`develop`):
 - Active development branch
@@ -214,7 +214,7 @@ There is no response cache (removed in Oct 2025, see `docs/CACHE_REMOVAL.md`): e
 - Game tables imported from the ESO Log Tail asset bundle; see `docs/GAME_ASSET_BUNDLE.md`
 - Import with `python scripts/import_game_assets.py <release-tag>`; the repo ignores `*.json`, so new tables need `git add -f`
 - Icons live in `static/icons/` and are imported add-or-update only; never delete the site-authored `gp_class_*`, `abilityframe64_up`, `ridingskill_ready`
-- Build pages load `static/icons/` from their own update directory. The current update's copy is refreshed every run; an archive's copy changes only when `scripts/regenerate_archive.py` re-renders it (u48-u50: December 2026). No committed page loads the root copy `output/static/icons/` any more
+- Build pages load `static/icons/` from their own update directory. The current update's copy is refreshed every run; an archive's copy changes only when `scripts/regenerate_archive.py` re-renders it (u48-u50: December 2026). There is no root copy: `output/static/` was deleted in December 2026 because no page loaded it, so `/static/icons/*` returns 404
 
 **.github/workflows/generate-builds.yml**:
 - Staggered schedule: one trial per hour, trial index = UTC hour % 14

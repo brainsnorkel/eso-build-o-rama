@@ -133,7 +133,8 @@ Before merging to `main`:
 
 CI does not run `deployment_check.py` (it needs bs4 and samples pages). The workflow's
 "Check the site before deploy" step runs `predeploy_guard.py` on the exact `output/`
-tree it is about to upload, just before "Setup Pages":
+tree it is about to upload, just before "Setup Pages" and after "Minify published
+builds.json" (`publish_transforms.py`, below), so it sees what will be published:
 
 ```yaml
 - name: Check the site before deploy
@@ -150,6 +151,8 @@ It fails (and nothing is deployed, so the live site stays as it was) when:
   this guard stops the deploy.)
 - the update the run generated has no `index.html`, `sitemap.xml` or readable
   `builds.json` with trials, or a sitemap URL has no file (a page that failed to render).
+- the artifact tar of `output/` would be over 1,000,000,000 bytes, or a symlink
+  in it cannot be followed (see "Published size" below). This runs in every mode.
 
 One build page that fails to render is still listed in the sitemap, so the guard
 blocks every deploy until that page is fixed. This is on purpose: the live site
@@ -169,9 +172,55 @@ every scan run and it is never committed), so missing pages get GitHub's default
 
 Pages without a social card file only produce a warning annotation. The script
 uses the standard library only, so it also runs in `deploy_only` mode, where
-`--current-prefix` is empty and only the root redirect is checked. Run it locally
-on a dev build with `python3 scripts/predeploy_guard.py output-dev --current-prefix u51`
+`--current-prefix` is empty and only the root redirect and the published size are
+checked. Run it locally on a dev build with
+`python3 scripts/predeploy_guard.py output-dev --current-prefix u51`
 (the root files exist there only after a full run).
+
+### Published size
+
+GitHub Pages: "Published GitHub Pages sites may be no larger than 1 GB", and a
+deployment times out after 10 minutes. The guard computes, to the byte, the tar
+that `actions/upload-pages-artifact@v5` builds from `output/` (`tar --dereference
+--hard-dereference ... --exclude=.git --exclude=.github --exclude=.[^/]* .`; the
+model in `predeploy_guard.py` matched the artifact of deploy run 48637587688,
+680,263,680 bytes). Symlinks and hard links are stored as full copies, so they
+save nothing (the guard warns about symlinks), and dot-names are never published.
+It prints the size on every run, warns from 850,000,000 bytes and refuses the
+deploy above 1,000,000,000 bytes (the strictest reading of "1 GB": GitHub does not
+say whether it means 10^9 bytes or 1 GiB). A refused deploy leaves the live site
+as it was, but stops hourly updates until the tree shrinks.
+
+`tests/test_published_size.py` projects the same size for the committed `output/`
+after the publish transforms, plus an allowance for the current update (the
+larger of the largest committed archive and u51's size on 2026-12-10, 156.2 MB
+after minify), and fails above the same limit. An update flip commits a whole
+archive, so the flip PR that would take the site over fails before any deploy
+does; at the warning line it reports a pytest warning.
+
+What to do at the warning line, before the next update flip: publish less. Each
+update's `static/` and the root `static/` hold icons no page references, and the
+archived `builds.json` files are not fetched by any page; dropping or pruning
+those needs no archive re-render. Changes that rewrite most published files (a
+re-render of every archive) are slow to deploy: the u48-u50 re-render took 563
+of the 600 seconds deploy-pages allows, which is its maximum. Split such a change
+across deploys, one archive at a time.
+
+### `publish_transforms.py`
+
+The workflow's "Minify published builds.json" step (no `if:`, so `deploy_only`
+too) runs `python3 scripts/publish_transforms.py output` after the
+`builds-json-<prefix>` recovery artifact is uploaded. It rewrites every
+`output/<prefix>/builds.json` as compact JSON: the same value, the same key
+order, non-ASCII text written as the file wrote it (raw UTF-8 from `DataStore`),
+about 53% smaller (u48-u50: 129.7 MB to 61.0 MB). Running it again changes
+nothing. Each file goes through a temporary file and `os.replace`, so it is
+minified or untouched; a file that is not valid UTF-8 JSON is left as it is and
+the step exits 1, which stops the deploy. Committed copies stay pretty-printed
+(diffs stay readable); only the published tree changes. So never run it on a
+checkout's `output/`: it would rewrite the committed archives (and
+`tests/test_published_size.py` fails on a committed compact `builds.json`); run
+it on a copy.
 
 ## Archived updates: `regenerate_archive.py`
 

@@ -17,6 +17,12 @@ failed there, and 'Attempt restore from artifacts' never ran. python3 is now an
 if condition that writes is_valid on both branches, and it reads the path from
 argv instead of having it spliced into its source.
 
+Two publishing steps are pinned too. "Minify published builds.json" runs
+scripts/publish_transforms.py on output/ in every mode (no if:), after the
+recovery artifact is uploaded and before the guard measures the tree, so the
+guard's size check sees what is published. Both deploy steps set deploy-pages'
+timeout to its maximum, 600000 ms.
+
 The workflow is read by a small parser for this file's layout (steps at six
 spaces, their keys at eight, run: | literal blocks): PyYAML is not a project
 dependency and tests.yml installs only requirements.txt. Where PyYAML is
@@ -49,6 +55,13 @@ FAIL_AFTER_RESTORE = "Fail if validation failed and restore failed"
 BACKUP = "Create backup of builds.json"
 SCAN = "Run build analysis for trial"
 PAGES_UPLOAD = "Upload artifact"
+RECOVERY_UPLOAD = "Upload builds.json artifact for recovery"
+MINIFY = "Minify published builds.json"
+GUARD = "Check the site before deploy"
+DEPLOYS = ("Deploy to GitHub Pages", "Deploy to GitHub Pages (retry)")
+# actions/deploy-pages@v5 clamps its timeout input (milliseconds) to MAX_TIMEOUT
+# in src/internal/deployment.js; GitHub Pages also stops a deployment at 10 minutes
+DEPLOY_PAGES_MAX_TIMEOUT = 600_000
 
 # The backup directory, as both steps that use it must define it
 BACKUP_DIR = '"${RUNNER_TEMP}/builds-json-backups"'
@@ -488,3 +501,53 @@ def test_store_fallback_without_builds_backup_dir_looks_next_to_builds_json(tmp_
     (update / "builds_backup_20261210_082121.json").write_text(GOOD, encoding="utf-8")
     data = DataStore(builds_file=str(update / "builds.json")).load_from_backup()
     assert set(data["trials"]) == {"Rockgrove", "Cloudrest", "Sunspire"}
+
+
+# --- Publishing: minified builds.json, and the deploy timeout ----------------
+
+def test_published_builds_json_is_minified_in_every_mode_before_the_guard():
+    minify = step(MINIFY)
+    # No if:, so a deploy_only run publishes minified JSON too
+    assert "if" not in minify and "continue-on-error" not in minify, minify
+    assert minify["run"].strip() == "python3 scripts/publish_transforms.py output"
+    names = [s.get("name") for s in steps()]
+    # After the recovery artifact (which keeps the scan's own copy), before the
+    # guard (which measures what is published) and the Pages upload
+    assert names.index(RECOVERY_UPLOAD) < names.index(MINIFY) < names.index(GUARD) < names.index(PAGES_UPLOAD)
+    assert "if" not in step(GUARD)
+    assert step(GUARD)["run"].startswith("python3 scripts/predeploy_guard.py output ")
+    assert step(PAGES_UPLOAD)["with"]["path"] == "output", "the Pages artifact changed: update this test"
+
+
+@needs_bash
+def test_the_minify_step_minifies_every_update_and_stops_on_a_bad_file(runner):
+    scripts = runner.workspace / "scripts"
+    scripts.mkdir()
+    shutil.copy2(ROOT / "scripts" / "publish_transforms.py", scripts / "publish_transforms.py")
+    data = json.loads(GOOD)
+    for prefix in ("u48", "u51"):
+        update = runner.workspace / "output" / prefix
+        update.mkdir(parents=True)
+        (update / "builds.json").write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+    proc, _ = runner.run(MINIFY)
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    for prefix in ("u48", "u51"):
+        published = (runner.workspace / "output" / prefix / "builds.json").read_text(encoding="utf-8")
+        assert published == json.dumps(data, separators=(",", ":")), prefix
+    assert runner.published() == ["output/u48/builds.json", "output/u51/builds.json"]
+
+    (runner.workspace / "output" / "u48" / "builds.json").write_text(CUT_OFF, encoding="utf-8")
+    proc, _ = runner.run(MINIFY)
+    assert proc.returncode == 1, proc.stdout + proc.stderr   # bash -e: the run stops before the deploy
+    assert (runner.workspace / "output" / "u48" / "builds.json").read_text(encoding="utf-8") == CUT_OFF
+
+
+def test_both_deploy_steps_set_the_longest_timeout_deploy_pages_allows():
+    """The re-render deploy of run 48637587688 spent 563 s of the default 600 s.
+    600000 is already the most deploy-pages@v5 accepts (a larger value is cut
+    back to it with a warning), so it is set explicitly on both attempts and a
+    larger value, which would only look like more headroom, fails here."""
+    for name in DEPLOYS:
+        deploy = step(name)
+        assert deploy["uses"] == "actions/deploy-pages@v5", "deploy-pages changed: recheck its MAX_TIMEOUT"
+        assert int(deploy["with"]["timeout"]) == DEPLOY_PAGES_MAX_TIMEOUT, name

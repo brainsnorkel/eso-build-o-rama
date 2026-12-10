@@ -464,26 +464,55 @@ def _row_problems(r: Rendered, row, build: CommonBuild, where: str) -> List[str]
     elif logs:
         problems.append(f"{where}: ESO Logs link shown without a player_url")
 
-    # Build cell: the visible name is a mouse-only duplicate of the Build link
-    # (hidden from assistive tech, out of the tab order); an sr-only copy keeps
-    # the name readable, with "(assumed)" after padded lines.
+    # Build cell: a screen reader gets the name, with "(assumed)" after padded
+    # lines. On trial pages the visible name is a mouse-only duplicate of the
+    # Build link (hidden from assistive tech, out of the tab order) beside an
+    # sr-only copy. On Top Builds (is_aggregated) it is plain text: as a link it
+    # would open the build's page for one trial and boss without saying so
+    # (bead 1mp).
     cell = row.select_one('td[data-label="Build"]')
     name = _text(cell, visible=True)
     if name != build.get_display_name(abbreviated=True):
         problems.append(f"{where}: build name {name!r} != {build.get_display_name(abbreviated=True)!r}")
     parts = build.get_display_parts(abbreviated=True)
     spoken = " / ".join(n + (" (assumed)" if padded else "") for n, _base, padded in parts)
+    if _spoken(cell) != spoken:
+        problems.append(f"{where}: build name reads {_spoken(cell)!r} to a screen reader, not {spoken!r}")
     copies = cell.select(":scope > span.sr-only") if cell is not None else []
-    if [_text(c) for c in copies] != [spoken]:
-        problems.append(f"{where}: sr-only build name {[_text(c) for c in copies]} != [{spoken!r}]")
-    name_link = cell.select_one("a.build-name") if cell is not None else None
-    if name_link is None or name_link.get("aria-hidden") != "true" or name_link.get("tabindex") != "-1":
-        problems.append(f"{where}: build-name link is not a hidden, untabbable duplicate")
+    name_links = cell.select("a") if cell is not None else []
+    if build.is_aggregated:
+        if name_links or copies:
+            problems.append(f"{where}: Top Builds build name is not plain text "
+                            f"({len(name_links)} links, {len(copies)} sr-only copies)")
+    else:
+        if [_text(c) for c in copies] != [spoken]:
+            problems.append(f"{where}: sr-only build name {[_text(c) for c in copies]} != [{spoken!r}]")
+        name_link = cell.select_one("a.build-name") if cell is not None else None
+        if (len(name_links) != 1 or name_link is None or name_link.get("aria-hidden") != "true"
+                or name_link.get("tabindex") != "-1"):
+            problems.append(f"{where}: build-name link is not a hidden, untabbable duplicate")
+
+    # Build link: "Build", labelled with the build's name and sets. A Top Builds
+    # row opens the build's page for one trial and boss, where its top player
+    # was found, so its link names them: two muted lines inside the link,
+    # "<trial>&nbsp;›" (no line starts with "›") and "<boss>", and "for <trial>,
+    # <boss>" in its label (bead 1mp). test_top_builds_page checks them against
+    # the page the link opens. Trial page rows read "Build" alone, as before.
     sets = build.get_sorted_sets()
-    label = row.select_one("a.trial-build-link").get("aria-label")
-    want = f"View build page: {build.get_display_name(abbreviated=True)}" + (f", {' + '.join(sets)}" if sets else "")
+    named = build.get_display_name(abbreviated=True) + (f", {' + '.join(sets)}" if sets else "")
+    if build.is_aggregated:
+        want = f"View build page for {build.trial_name}, {build.boss_name}: {named}"
+        want_parts = [("text", "Build "), ("cell-sub", f"{build.trial_name}\xa0›"), ("text", " "),
+                      ("cell-sub", build.boss_name)]
+    else:
+        want = f"View build page: {named}"
+        want_parts = [("text", "Build")]
+    link = row.select_one("a.trial-build-link")
+    label = link.get("aria-label")
     if label != want:
         problems.append(f"{where}: Build link label {label!r} != {want!r}")
+    if _raw_parts(link) != want_parts:
+        problems.append(f"{where}: Build link reads {_raw_parts(link)}, not {want_parts}")
 
     sets_cell = row.select_one('td[data-label="Signature sets"]')
     if sets_cell is None:
@@ -804,32 +833,152 @@ def test_trial_pages(rendered):
     assert not problems, _report(problems)
 
 
+# The Top Builds sections in page order, each with the role whose aggregated
+# builds it lists (generate_tldr_summary_page: trash last, at most 10 rows).
+TOP_BUILDS_SECTIONS = {"Top DPS Builds": "dps", "Top Healer Builds": "healer",
+                       "Top Tank Builds": "tank", "Top Trash Builds": "trash"}
+
+
+def _opened_page_problems(r: Rendered, row, href: str, build: CommonBuild, where: str) -> List[str]:
+    """The page a Top Builds row's links open, read back from disk. It is the
+    build's page for one trial and boss: its breadcrumb names the trial and
+    boss that the row's Build link names, visibly and in its label. Its model
+    player is the row's Top player, in the fight the row's ESO Logs link opens."""
+    page = r.soup(href)
+    crumbs = [_text(a) for a in page.select('nav[aria-label="Breadcrumb"] a')]
+    if len(crumbs) != 3 or crumbs[0] != "Home":
+        return [f"{where}: {href} is not the build page of one trial and boss (breadcrumb {crumbs})"]
+    trial, boss = crumbs[1], crumbs[2]
+    problems = []
+    link = row.select_one("a.trial-build-link")
+    shown = [_text(line) for line in link.select(":scope > span.cell-sub")]
+    if shown != [f"{trial} ›", boss]:
+        problems.append(f"{where}: Build link names {shown}; {href} is {trial} › {boss}")
+    if not (link.get("aria-label") or "").startswith(f"View build page for {trial}, {boss}: "):
+        problems.append(f"{where}: Build link label {link.get('aria-label')!r} does not name {trial}, {boss}")
+
+    def who(scope, metric):
+        return [_text(scope.select_one(s)) for s in (".player-handle", ".player-char", metric)] if scope else None
+
+    model = next((box for box in page.select("div.info-box")
+                  if _text(box.find("div", class_="label")) == "Model player"), None)
+    top = row.select_one('td[data-label="Top player"]')
+    if who(model, "div.detail.num") != who(top, "span.cell-sub.num"):
+        problems.append(f"{where}: {href} has model player {who(model, 'div.detail.num')}, "
+                        f"the row's Top player is {who(top, 'span.cell-sub.num')}")
+    fight = [a["href"] for a in page.select("section.build-head a[href]") if a["href"].startswith(ESOLOGS)]
+    if fight != [a.get("href") for a in row.select("a.trial-esologs-link")]:
+        problems.append(f"{where}: {href} opens ESO Logs at {fight}, the row elsewhere")
+    # The page on disk is that of the boss build the row's top player came from
+    # (another build with the same file name, written later, would replace it:
+    # bead 58f).
+    on_disk = r.build_pages.get(href)
+    if on_disk is None or on_disk.best_player is not build.best_player:
+        problems.append(f"{where}: {href} on disk is not the page of the build the row's top player came from")
+    return problems
+
+
 def test_top_builds_page(rendered):
+    """A Top Builds row counts its build over every trial and boss, but its links
+    open the build's page for one trial and boss: the one where its top player
+    was found (aggregate_builds_across_trials copies that build's trial and
+    boss, and build_href makes the file name from them). Each row keeps that
+    href, the page exists, the Build link names its trial and boss, and its
+    model player is the row's Top player (bead 1mp). Rows are matched to their
+    aggregated build by section and place, not by href."""
+    r = rendered
     filename = "tldr-top-builds.html"
-    soup = rendered.soup(filename)
+    soup = r.soup(filename)
     problems = _page_problems(soup, filename)
     if len(soup.find_all("h1")) != 1:
         problems.append(f"{filename}: {len(soup.find_all('h1'))} h1 elements")
-    href_of = rendered.f("build_href")
-    aggregated = [b for builds in rendered.aggregated.values() for b in builds]
-    rows = soup.select("table tbody tr")
-    if aggregated and not rows:
+    sections = {name: r.aggregated[role][:10] if role == "trash" else r.aggregated[role]
+                for name, role in TOP_BUILDS_SECTIONS.items() if r.aggregated.get(role)}
+    shown = [_text(h2) for h2 in soup.select("section.encounter-section > h2")]
+    if shown != list(sections):
+        problems.append(f"{filename}: sections {shown} != {list(sections)}")
+    if sections and not soup.select("table tbody tr"):
         problems.append(f"{filename}: no rows")
-    for i, row in enumerate(rows, 1):
-        where = f"{filename} row {i}"
-        links = row.select("a.trial-build-link")
-        if len(links) != 1:
-            problems.append(f"{where}: {len(links)} a.trial-build-link")
-            continue
-        href = links[0].get("href") or ""
-        if not (rendered.out / href).is_file():
-            problems.append(f"{where}: build link target missing: {href!r}")
-        candidates = [b for b in aggregated if href_of(b) == href]
-        results = [_row_problems(rendered, row, b, where) for b in candidates]
-        if not candidates:
-            problems.append(f"{where}: {href!r} is not an aggregated build")
-        elif all(results):
-            problems += results[0]
+    for section_name, builds in sections.items():
+        section = soup.find(id=r.f("boss_anchor")(section_name))
+        rows = section.select("table tbody tr") if section is not None else []
+        if len(rows) != len(builds):
+            problems.append(f"{filename} / {section_name}: {len(rows)} rows for {len(builds)} builds")
+        for i, (row, build) in enumerate(zip(rows, builds), 1):
+            where = f"{filename} / {section_name} row {i}"
+            if not build.is_aggregated:
+                problems.append(f"{where}: {build.build_slug} is not an aggregated build")
+                continue
+            links = row.select("a.trial-build-link")
+            if len(links) != 1:
+                problems.append(f"{where}: {len(links)} a.trial-build-link")
+                continue
+            href = links[0].get("href") or ""
+            want = PageGenerator.build_page_filename(build)
+            if href != want or r.f("build_href")(build) != want:
+                problems.append(f"{where}: Build link {href!r} != {want!r}")
+                continue
+            if not (r.out / href).is_file():
+                problems.append(f"{where}: build link target missing: {href!r}")
+                continue
+            problems += _row_problems(r, row, build, where)
+            problems += _opened_page_problems(r, row, href, build, where)
+    assert not problems, _report(problems)
+
+
+# The links of the fixture's Top Builds rows, word for word: href (the page it
+# opens, unchanged), visible text and label. An apostrophe trial and a '/' boss.
+FIXTURE_TOP_BUILDS_LINKS = [
+    ("kynes-aegis-lord-falgravn-ass-shadow-siphon-perfected-slivers-of-the-null-arca-savage-werewolf.html",
+     "Build Kyne's Aegis › Lord Falgravn",
+     "View build page for Kyne's Aegis, Lord Falgravn: Assassination / Shadow / Siphoning, "
+     "Perfected Slivers of the Null Arca + Savage Werewolf"),
+    ("lucent-citadel-zilyesset---count-ryelaz-ardent-draconic-earthen-roar-of-alkosh-zens-redress.html",
+     "Build Lucent Citadel › Zilyesset / Count Ryelaz",
+     "View build page for Lucent Citadel, Zilyesset / Count Ryelaz: Ardent / Draconic / Earthen, "
+     "Roar of Alkosh + Z'en's Redress"),
+]
+
+
+def test_fixture_top_builds_links(fixture_render):
+    soup = fixture_render.soup("tldr-top-builds.html")
+    shown = [(a.get("href"), _text(a), a.get("aria-label")) for a in soup.select("a.trial-build-link")]
+    assert shown == FIXTURE_TOP_BUILDS_LINKS
+
+
+# Rules the Top Builds rows' Build link label needs (bead 1mp), written on that
+# page only, and the Links column width.
+TOP_BUILDS_ONLY_CSS = [
+    re.compile(r"\.trial-table span\.build-name\s*\{\s*color:\s*var\(--text-heading\);\s*\}"),
+    re.compile(r"\.trial-links \.cell-sub\s*\{\s*white-space:\s*normal;\s*\}"),
+]
+LINKS_COLUMN = re.compile(r"\.trial-table \.c-links\s*\{\s*width:\s*([\d.]+rem);\s*\}")
+
+
+def _links_column(css: str) -> Dict[str, List[str]]:
+    """The Links column widths, by media query and in CSS order."""
+    return {"all": LINKS_COLUMN.findall(css),
+            **{q: [w for block in _media_blocks(css, q) for w in LINKS_COLUMN.findall(block)]
+               for q in ("(min-width: 769px)", "(min-width: 1024px)")}}
+
+
+def test_only_top_builds_gets_the_link_label_rules(rendered):
+    """On Top Builds the build name is plain text in the heading colour, the
+    Build link's trial and boss lines may wrap, and from 1024px the Links
+    column is 9rem (7rem below, as on every trial page), room for "Trial ›"
+    and most boss names on a line each. Trial pages get none of these rules."""
+    r = rendered
+    css = _page_css(r.out / "tldr-top-builds.html")
+    assert [len(rule.findall(css)) for rule in TOP_BUILDS_ONLY_CSS] == [1] * len(TOP_BUILDS_ONLY_CSS)
+    assert _links_column(css) == {"all": ["7rem", "9rem"], "(min-width: 769px)": ["7rem"],
+                                  "(min-width: 1024px)": ["9rem"]}
+    problems = []
+    for trial in sorted({_trial_file(b.trial_name) for b in r.builds}):
+        css = _page_css(r.out / trial)
+        if any(rule.search(css) for rule in TOP_BUILDS_ONLY_CSS):
+            problems.append(f"{trial}: has a Top Builds rule")
+        if _links_column(css) != {"all": ["7rem"], "(min-width: 769px)": ["7rem"], "(min-width: 1024px)": []}:
+            problems.append(f"{trial}: Links column {_links_column(css)}")
     assert not problems, _report(problems)
 
 

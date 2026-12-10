@@ -2387,13 +2387,14 @@ def test_json_ld_keeps_hostile_names_inside_its_script(fixture_render, tmp_path)
 
 LOC_RE = re.compile(r"<loc>(.*?)</loc>")
 # Per archive: committed and rendered sitemap <loc>s (all, distinct); the rendered
-# locs the committed sitemap lacks (u48 and u49 were frozen before the Build Finder
-# existed and commit no build-finder.html); distinct page names of the stored builds
-# and of the tldr-* pages, all committed; committed build and tldr pages the render
-# does not produce (u48 keeps pages of earlier renders, which its sitemap omits).
+# locs the committed sitemap lacks (u49 was frozen before the Build Finder existed
+# and commits no build-finder.html); distinct page names of the stored builds and of
+# the tldr-* pages, all committed; committed build and tldr pages the render does
+# not produce (the u48 re-render dropped the 149 build and 15 tldr pages of earlier
+# renders, which its sitemap omitted).
 URL_CONTRACT = {
-    "u48": dict(committed_locs=(506, 506), rendered_locs=(507, 507), rendered_only={"build-finder.html"},
-                build_pages=489, tldr_pages=20, not_rendered=(149, 15)),
+    "u48": dict(committed_locs=(507, 507), rendered_locs=(507, 507), rendered_only=set(),
+                build_pages=489, tldr_pages=20, not_rendered=(0, 0)),
     "u49": dict(committed_locs=(421, 420), rendered_locs=(422, 421), rendered_only={"build-finder.html"},
                 build_pages=403, tldr_pages=18, not_rendered=(0, 0)),
     "u50": dict(committed_locs=(563, 561), rendered_locs=(563, 561), rendered_only=set(),

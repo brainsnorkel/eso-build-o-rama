@@ -99,7 +99,8 @@ re-render can move the archive's test pins (the URL contract, `URL_CONTRACT` in
 update them in the same commit, and only once any page removals are intended.
 The December 2026 re-render of u48-u50 is an example: u48 and u49 gained
 `build-finder.html`, and `--clean` deleted 164 u48 pages (149 build and 15 tldr)
-left over from earlier renders, which no sitemap listed.
+left over from earlier renders, which no sitemap listed. u49, re-rendered from
+its partition-28 rescan, replaced 217 pages of its old data with 321 new ones.
 
 `.gitignore` excludes `*.json` and `*.csv`, so `builds.json` and the CSV
 downloads must be force-added or the live `/u50/builds.json` goes 404 on the
@@ -118,7 +119,9 @@ to their URLs and data. Before committing, add the prefix to `ARCHIVES`
 then fails on its missing pins: its URL contract (`URL_CONTRACT`,
 `tests/test_page_render.py`), its complete 2-piece set counts (`RECONCILIATION`,
 `tests/test_game_data.py`, which finds archived updates in the config by
-itself) and any other per-archive counts. Take the values from the failures:
+itself) and the other per-archive counts (`TWO_PIECE_PINS`,
+`TWO_PIECE_EXACT_LINES` and `ONE_PLAYER_MYTHIC_SHARES` in
+`tests/test_page_render.py`). Take the values from the failures:
 the failing tests are the reference. The research scripts in the reproduce
 block (§6.8) of `docs/COMPLETE_2PC_SETS_PLAN.md` are an optional cross-check:
 they are not in the repo, and only the owner's machine has them (in the

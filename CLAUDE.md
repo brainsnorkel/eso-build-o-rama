@@ -214,7 +214,7 @@ There is no response cache (removed in Oct 2025, see `docs/CACHE_REMOVAL.md`): e
 - Game tables imported from the ESO Log Tail asset bundle; see `docs/GAME_ASSET_BUNDLE.md`
 - Import with `python scripts/import_game_assets.py <release-tag>`; the repo ignores `*.json`, so new tables need `git add -f`
 - Icons live in `static/icons/` and are imported add-or-update only; never delete the site-authored `gp_class_*`, `abilityframe64_up`, `ridingskill_ready`
-- Build pages load `static/icons/` from their own update directory (refreshed every run). Pages committed before 2026-10-06 load the root copy `output/static/icons/`, which only changes when synced by hand
+- Build pages load `static/icons/` from their own update directory. The current update's copy is refreshed every run; an archive's copy changes only when `scripts/regenerate_archive.py` re-renders it (u48-u50: December 2026). No committed page loads the root copy `output/static/icons/` any more
 
 **.github/workflows/generate-builds.yml**:
 - Staggered schedule: one trial per hour, trial index = UTC hour % 14
@@ -344,7 +344,7 @@ CDN caching on esobuild.com has 10-minute TTL (max-age=600). To see changes imme
 - Hard refresh browser (Cmd/Ctrl + Shift + R)
 - Wait 10 minutes for CDN cache expiration
 - Check deployment completed successfully in GitHub Actions
-- Archived update pages (`output/uNN/`) never pick up template changes; see "Archived Updates Are Frozen"
+- Archived update pages (`output/uNN/`) pick up template changes only when re-rendered with `scripts/regenerate_archive.py`; see "Archived Updates Are Frozen"
 
 ### Mundus Showing Unknown
 

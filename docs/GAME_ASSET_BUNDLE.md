@@ -60,12 +60,15 @@ comparison would churn 1,600 identical files). Never delete: the 9 site-authored
 - Pages generated from this change on reference `static/icons/` relative to their own update directory
   (`/u51/static/icons/`). The generator copies `static/` there on every run and the workflow refreshes it before
   every deploy, so an icon import is live on the next cron run.
-- Pages committed before this change (the `u48`, `u49`, `u50` archives and the u51 pages live today) reference
+- Pages committed before this change (the `u48`, `u49`, `u50` archives and the u51 pages live then) referenced
   `../static/icons/`, which resolves to the root copy `output/static/icons/`. Nothing refreshes that copy: it was
   the October 2025 import plus one manual sync, and on 2026-10-06 it lacked the Stonefist icons (Magma Fist was a
-  broken image on live pages). It is synced from `static/icons` in this change; sync it again (add-or-update,
-  never delete) whenever an archived page needs an icon it lacks. `scripts/import_game_assets.py` does not touch
-  it on purpose, since archives change rarely and deliberately.
+  broken image on live pages). It was synced from `static/icons` in this change.
+- **Since the December 2026 re-render of u48-u50 (`o56`), no committed page references the root copy.** Each
+  archive loads its own `output/uNN/static/icons/`, which `scripts/regenerate_archive.py` copies from `static/`
+  when it re-renders that archive. To give an archived page an icon it lacks, import the icon into
+  `static/icons/` and re-render the archive (`docs/UPDATE_FLIP.md` step 2). `scripts/import_game_assets.py`
+  still touches neither the root copy nor the archives.
 
 `templates/about.html` now credits ESO Log Tail, UESP's EsoExtractData and ESO log data (CC-BY-SA 2.5), carries the
 ZeniMax ownership notice, and keeps the sheumais credit for the original icon collection.

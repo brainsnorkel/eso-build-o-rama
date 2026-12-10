@@ -330,9 +330,9 @@ D7, whether to adopt a U52 URL-scheme bundle, is decided in `byk`, not here.
 Measured on 2026-12-09 with `final_rule.py` and the game bundle `data/game/u51`, unless another script is
 named.
 
-**Note, 2026-12-10 (`o56`).** The u49 figures below, and the u49 Warmask count in §4, predate the partition-28
-rescan of u49 (`3or.7`). The u48 and u49 URL-contract rows in §6.4 predate `o56`'s re-render of u48-u50. The
-tests now pin:
+**Note, 2026-12-10 (`o56`).** Every u49 figure in this document (§2, §4, §5 and the tables below) predates the
+partition-28 rescan of u49 (`3or.7`). The u48 and u49 URL-contract rows in §6.4, and the prose under that table
+about build-finder.html, predate `o56`'s re-render of u48-u50. The tests now pin:
 - reconciliation (§6.2), u49: 2,733 entries, complete sets per entry 102/2,342/247/42, weapon sets
   2,086/222/0, Battle Axe/Maul 11;
 - display (§6.3), u49: 463 builds and pages with a line, 541 lines (324/217/0), 35 leader notes, 147 2pc

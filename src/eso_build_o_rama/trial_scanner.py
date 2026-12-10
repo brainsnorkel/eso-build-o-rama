@@ -5,7 +5,7 @@ Orchestrates scanning of ESO Logs trials and building analysis.
 
 import logging
 import asyncio
-from typing import List, Dict, Optional, Any, Tuple
+from typing import List, Dict, Optional, Any, Set, Tuple
 from datetime import datetime
 
 from .api_client import ESOLogsAPIClient
@@ -510,8 +510,10 @@ class TrialScanner:
                         
                         logger.info(f"Processing report {report_code} for all bosses")
                         
-                        # Track which bosses we've processed
+                        # Track which bosses we've processed, and the fights published
+                        # for them (trash must not count those players again)
                         processed_bosses = set()
+                        boss_fight_ids = set()
 
                         # Step 2a/2b: Process each boss: the API encounters, then bosses
                         # trial_bosses.json lists that the API does not (intermediate bosses
@@ -555,6 +557,8 @@ class TrialScanner:
                                     trial_reports.append(trial_report)
                                     # Also the name it was published under
                                     processed_bosses.update((boss_name, trial_report.boss_name))
+                                    # The fight actually used: for Xoryn, the run-up
+                                    boss_fight_ids.add(trial_report.fight_id)
                                     if boss_name in extra_bosses:
                                         logger.info(f"✓ Processed additional boss: {boss_name}")
                             except Exception as e:
@@ -563,7 +567,7 @@ class TrialScanner:
 
                         # Step 2c: Process trash fights from this report
                         logger.info(f"Processing trash fights from report {report_code}")
-                        trash_fights = self._get_trash_fights(full_report, trial_name)
+                        trash_fights = self._get_trash_fights(full_report, trial_name, boss_fight_ids)
                         
                         if trash_fights:
                             logger.info(f"Found {len(trash_fights)} trash fights in report {report_code}")
@@ -1097,11 +1101,35 @@ class TrialScanner:
             logger.error(f"Error creating fallback build for {player.character_name}: {e}")
             return None
     
-    def _get_trash_fights(self, report_data: Dict[str, Any], trial_name: str) -> List[Dict[str, Any]]:
+    @staticmethod
+    def _names_listed_boss(fight_name: Optional[str], trial_bosses: List[str]) -> bool:
+        """Return True when a fight's name contains a listed boss name as whole
+        " / "-separated part(s), e.g. Lucent Citadel's Xoryn run-up
+        "Xoryn / Defense Prism / Baron Rize" (no difficulty) names Xoryn and
+        Defense Prism. Such a fight is a boss encounter, not trash."""
+        padded = f" / {fight_name or ''} / "
+        return any(f" / {boss} / " in padded for boss in trial_bosses)
+
+    def _get_trash_fights(
+        self,
+        report_data: Dict[str, Any],
+        trial_name: str,
+        boss_fight_ids: Optional[Set[int]] = None
+    ) -> List[Dict[str, Any]]:
         """
         Get trash fights between first and last known boss for the trial.
         Returns list of fight dicts sorted by duration.
+
+        A fight is trash only if it has no difficulty, is not a wipe, is not in
+        boss_fight_ids (fights the report publishes for a boss, including the
+        Xoryn run-up standing in as Defense Prism), and, in Lucent Citadel only,
+        its name does not name a listed boss of the trial (see
+        _names_listed_boss). The name rule is limited to Lucent Citadel, the
+        one trial with composite boss-encounter fights without a difficulty
+        (the Xoryn run-ups); elsewhere a trash pull named after a boss (for
+        example adds logged under the boss's name) stays trash.
         """
+        boss_fight_ids = boss_fight_ids or set()
         # Skip trials with insignificant/no trash
         if trial_name in ['Asylum Sanctorium', 'Cloudrest']:
             return []
@@ -1152,10 +1180,21 @@ class TrialScanner:
             fight_id = fight.get('id')
             # Trash fights don't have difficulty field and should be kills
             # AND must be between first and last boss fight IDs
-            if (not fight.get('difficulty') and 
+            if (not fight.get('difficulty') and
                 fight.get('kill') is not False and
                 first_boss_fight_id <= fight_id <= last_boss_fight_id):
                 duration = fight.get('endTime', 0) - fight.get('startTime', 0)
+                # Log every exclusion so a real scan shows which fights the
+                # rules drop (builds.json does not keep trash fight names)
+                if fight_id in boss_fight_ids:
+                    logger.info(f"Trash: skipping fight {fight_id} '{fight.get('name')}' "
+                                f"({duration / 1000:.1f}s): published for a boss")
+                    continue
+                if (trial_name == "Lucent Citadel"
+                        and self._names_listed_boss(fight.get('name'), trial_bosses)):
+                    logger.info(f"Trash: skipping fight {fight_id} '{fight.get('name')}' "
+                                f"({duration / 1000:.1f}s): names a listed boss of {trial_name}")
+                    continue
                 trash_fights.append({
                     'id': fight_id,
                     'name': fight.get('name', 'Trash'),

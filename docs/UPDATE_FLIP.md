@@ -92,14 +92,14 @@ scan times. Without `ended`, the pages show the update's freeze date (the latest
 `last_updated` in its `builds.json`) and the per-trial scan times instead, and
 the script logs a warning asking for it. The script refuses an `ended` that is
 not a `YYYY-MM-DD` date (exit 2, nothing written or deleted). The same command
-re-renders an archive after template changes.
-That changes the archive's pins in the URL contract (`URL_CONTRACT`,
-`tests/test_page_render.py`): a re-rendered u48 or u49 gains
-`build-finder.html`. u48 also needs `--clean`: 164 of its committed pages come
-from earlier renders, and the script rejects their canonicals, which lack
-`/u48/`. `--clean` deletes those 149 build and 15 tldr pages, which are still
-served (though not in its sitemap). Update the pins in the same commit, and
-only once those removals are intended.
+re-renders an archive after template changes; always pass `--clean`, so pages
+its `builds.json` no longer produces are deleted rather than left stale. A
+re-render can move the archive's test pins (the URL contract, `URL_CONTRACT` in
+`tests/test_page_render.py`, and the others listed at the end of this step);
+update them in the same commit, and only once any page removals are intended.
+The December 2026 re-render of u48-u50 is an example: u48 and u49 gained
+`build-finder.html`, and `--clean` deleted 164 u48 pages (149 build and 15 tldr)
+left over from earlier renders, which no sitemap listed.
 
 `.gitignore` excludes `*.json` and `*.csv`, so `builds.json` and the CSV
 downloads must be force-added or the live `/u50/builds.json` goes 404 on the

@@ -75,8 +75,10 @@ class PageGenerator:
         self.is_develop = self.is_dev_output(output_dir)
 
         # An archived update (status "archived" in update_config.json) is frozen:
-        # its pages say so and show its freeze date instead of the render time.
+        # its pages say so and show its freeze date instead of the render time,
+        # or the update's end date ("ended") when the config has one.
         self.archived = self.update_status(update_prefix) == "archived"
+        self.ended: Optional[str] = self.end_date(update_prefix) if self.archived else None
         self._frozen_at: Optional[str] = None
 
         # Load boss order from trial_bosses.json
@@ -138,6 +140,9 @@ class PageGenerator:
         if self.archived:
             ctx["archived"] = True
             ctx["generated_date"] = self.frozen_at() or ctx["generated_date"]
+            if self.ended:   # a calendar date, shown as is: no data-utc, no time zone shift
+                ctx["update_ended"] = self.ended
+                ctx["update_ended_text"] = self.end_date_text(self.ended)
         ctx["site_root_url"] = self._site_root() + "/"  # base.html's WebSite JSON-LD
         return ctx
 
@@ -146,22 +151,63 @@ class PageGenerator:
         """Development mode (github.io URLs, [DEV] titles): 'dev' in the output path."""
         return "dev" in str(output_dir).lower()
 
+    UPDATE_CONFIG = Path(__file__).parent.parent.parent / "data" / "update_config.json"
+
+    @classmethod
+    def update_info(cls, update_prefix: str) -> Dict[str, Any]:
+        """The entry in data/update_config.json's "updates" whose key or
+        path_prefix is update_prefix; {} if none or unreadable."""
+        if not update_prefix:
+            return {}
+        try:
+            updates = json.loads(cls.UPDATE_CONFIG.read_text(encoding="utf-8")).get("updates", {})
+        except (OSError, ValueError, AttributeError) as e:
+            logger.warning(f"Could not read {cls.UPDATE_CONFIG}: {e}")
+            return {}
+        for key, info in updates.items():
+            if update_prefix in (key, info.get("path_prefix")):
+                return info
+        return {}
+
     @classmethod
     def update_status(cls, update_prefix: str) -> str:
         """The status ("active", "archived", ...) in data/update_config.json of the
         update whose key or path_prefix is update_prefix; "" if none."""
-        if not update_prefix:
-            return ""
-        config_file = Path(__file__).parent.parent.parent / "data" / "update_config.json"
+        return str(cls.update_info(update_prefix).get("status", ""))
+
+    @staticmethod
+    def parse_end_date(value: Any) -> str:
+        """An update's "ended" value as a checked 'YYYY-MM-DD' string; ValueError
+        if it is anything else."""
+        text = str(value)
+        if re.fullmatch(r"\d{4}-\d{2}-\d{2}", text):
+            try:
+                datetime.strptime(text, "%Y-%m-%d")   # a real day of a real month
+                return text
+            except ValueError:
+                pass
+        raise ValueError(f"ended {value!r} is not a YYYY-MM-DD date")
+
+    @classmethod
+    def end_date(cls, update_prefix: str) -> Optional[str]:
+        """The update's end date ('YYYY-MM-DD', the "ended" key in
+        data/update_config.json: the day its successor launched); None if it has
+        none or it is not a date (logged)."""
+        value = cls.update_info(update_prefix).get("ended")
+        if value is None:
+            return None
         try:
-            updates = json.loads(config_file.read_text(encoding="utf-8")).get("updates", {})
-        except (OSError, ValueError, AttributeError) as e:
-            logger.warning(f"Could not read {config_file}: {e}")
-            return ""
-        for key, info in updates.items():
-            if update_prefix in (key, info.get("path_prefix")):
-                return str(info.get("status", ""))
-        return ""
+            return cls.parse_end_date(value)
+        except ValueError as e:
+            logger.warning(f"Ignoring the end date of {update_prefix}: {e}")
+            return None
+
+    @staticmethod
+    def end_date_text(ended: str) -> str:
+        """'2026-06-08' -> '8 June 2026'. A calendar date, not an instant: the same
+        for every reader whatever their time zone."""
+        day = datetime.strptime(ended, "%Y-%m-%d")
+        return f"{day.day} {day:%B} {day.year}"
 
     @staticmethod
     def latest_last_updated(trials: Dict[str, Any]) -> Optional[str]:
@@ -456,6 +502,132 @@ class PageGenerator:
         filepath.write_text(html, encoding="utf-8")
 
         logger.info(f"Generated root router page: {filepath}")
+        return str(filepath)
+
+    # The 404 page (root 404.html, served by GitHub Pages for every missing path).
+    # Pre-versioning root pages were copied to /u48/: a legacy root URL goes there.
+    LEGACY_PREFIX = "u48"
+    TRASH_BOSS = "Trash Builds"  # trial_scanner's pseudo-boss (not in trial_bosses.json)
+    # A boss section on a trial page, current (<section ...><h2>) or archived (<div ...><h3>).
+    BOSS_SECTION_RE = re.compile(
+        r'<(?:section|div)\s+class="card(?:\s[^"]*)?"\s+id="([^"]+)">\s*<h[23][^>]*>([^<]+)</h[23]>')
+
+    def _not_found_map(self) -> Dict[str, Any]:
+        """The data 404.html's script maps a missing path with. Built from this
+        generator's own file name helpers and the files under the output root:
+
+        - bosses: [build page prefix "trial-boss-", trial page, boss anchor, trial,
+          boss], longest prefix first; trials: [build page prefix "trial-", trial
+          page, trial] for bosses not listed (from data/trials.json,
+          data/trial_bosses.json, the Trash Builds pseudo-boss and the boss
+          sections of the trial pages on disk);
+        - updates: every active or archived update, with its label and which of
+          its fixed and trial pages exist on disk (only those are redirect targets);
+        - legacy: the build and tldr page names in output/u48/.
+        """
+        from types import SimpleNamespace
+        from urllib.parse import urlparse
+
+        def page_prefix(trial: str, boss: str) -> str:
+            name = self.build_page_filename(SimpleNamespace(trial_name=trial, boss_name=boss, build_slug=""))
+            return name[: -len(".html")]
+
+        with open(self.project_root / "data" / "update_config.json", "r", encoding="utf-8") as f:
+            config = json.load(f)
+        trial_names: List[str] = []
+        try:
+            data_dir = Path(__file__).parent.parent.parent / "data"
+            trials = json.loads((data_dir / "trials.json").read_text(encoding="utf-8")).get("trials", [])
+            trial_names = [str(t["name"]) for t in trials if t.get("name")]
+        except (OSError, ValueError, AttributeError, KeyError) as e:
+            logger.warning(f"404 page: trials.json not read ({e}); using trial_bosses.json only")
+        trial_names += [name for name in self.boss_order if name not in trial_names]
+
+        bosses: Dict[str, List[str]] = {}
+        trials_map: Dict[str, List[str]] = {}
+        for trial in trial_names:
+            trial_page = self.trial_page_filename(trial)
+            key = page_prefix(trial, "")[:-1]  # "trial--" for an empty boss: drop one "-"
+            trials_map[key] = [key, trial_page, trial]
+            for boss in list(self.boss_order.get(trial, [])) + [self.TRASH_BOSS]:
+                key = page_prefix(trial, boss)
+                bosses[key] = [key, trial_page, self._boss_anchor(boss), trial, boss]
+        trial_pages = sorted({row[1] for row in trials_map.values()})
+        fixed = [self.HOME_FILE, self.FINDER_FILE, self.TOP_BUILDS_FILE, self.ABOUT_FILE]
+
+        root = self.output_dir.parent
+        updates: Dict[str, Dict[str, Any]] = {}
+        for key, info in config.get("updates", {}).items():
+            if str(info.get("status", "")) not in ("active", "archived"):
+                continue
+            prefix = str(info.get("path_prefix") or key)
+            pages = [name for name in fixed + trial_pages if (root / prefix / name).is_file()]
+            updates[prefix] = {"label": str(info.get("label") or prefix.upper()), "pages": pages}
+
+        # Boss sections on the trial pages on disk: an archive can name a boss that
+        # trial_bosses.json no longer lists (u48's "Arcane Knot/Xoryn").
+        from html import unescape
+        trial_of_page = {row[1]: row[2] for row in trials_map.values()}
+        for prefix, info in updates.items():
+            for name in info["pages"]:
+                trial = trial_of_page.get(name)
+                if trial is None:
+                    continue
+                text = (root / prefix / name).read_text(encoding="utf-8", errors="replace")
+                for anchor, heading in self.BOSS_SECTION_RE.findall(text):
+                    boss = unescape(heading).strip()
+                    key = page_prefix(trial, boss)
+                    if boss and key not in bosses:
+                        bosses[key] = [key, name, unescape(anchor), trial, boss]
+
+        active = config.get("active_update", "")
+        active_prefix = str(config.get("updates", {}).get(active, {}).get("path_prefix") or active)
+        legacy_dir = root / self.LEGACY_PREFIX
+        legacy = sorted(
+            p.name for p in legacy_dir.glob("*.html")
+            if p.is_file() and p.name not in fixed and p.name not in trial_pages
+        ) if self.LEGACY_PREFIX in updates else []
+
+        def by_length(rows):  # longest prefix first: the script takes the first match
+            return sorted(rows, key=lambda row: (-len(row[0]), row[0]))
+
+        return {
+            "base": urlparse(self._site_root()).path.rstrip("/"),
+            "active": active_prefix,
+            "updates": updates,
+            "fixed": fixed[1:],
+            "trials": by_length(trials_map.values()),
+            "bosses": by_length(bosses.values()),
+            "legacy": {"prefix": self.LEGACY_PREFIX, "pages": legacy},
+        }
+
+    def generate_404_page(self, app_version: str = "1.0.0") -> str:
+        """Write the root 404.html (output_dir.parent: the site root on Pages).
+
+        GitHub Pages serves it with HTTP 404 for every missing path, at that
+        path, so every link and asset in it is root-relative. Its script sends a
+        dead build or tldr page to the closest page that exists (the trial page's
+        boss section, Top Builds, the update's home page), and a legacy root page
+        to its /u48/ copy. Not in any sitemap; noindex.
+        """
+        logger.info("Generating root 404 page")
+        nf_map = self._not_found_map()
+        base, active = nf_map["base"], nf_map["active"]
+        active_info = nf_map["updates"].get(active, {"label": active.upper(), "pages": []})
+        context = {
+            **self._get_common_context(app_version),
+            "nf_map": nf_map,
+            "active_label": active_info["label"],
+            "home_href": f"{base}/{active}/{self.HOME_FILE}",
+            "finder_href": (f"{base}/{active}/{self.FINDER_FILE}"
+                            if self.FINDER_FILE in active_info["pages"] else ""),
+            "updates_href": f"{base}/updates.html",
+        }
+        html = self.env.get_template("404.html").render(**context)
+
+        filepath = self.output_dir.parent / "404.html"
+        filepath.write_text(html, encoding="utf-8")
+        logger.info(f"Generated root 404 page: {filepath}")
         return str(filepath)
 
     def generate_trial_page(

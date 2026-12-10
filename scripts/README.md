@@ -13,17 +13,34 @@ pip3 install beautifulsoup4 --user
 ## Usage
 
 ```bash
-# Check output-dev (develop branch)
+# An output root: checks output-dev/<current update>/ (current_update's
+# path_prefix in data/update_config.json) and, lightly, the root pages
 python3 scripts/deployment_check.py output-dev
 
-# Check output (main branch)
-python3 scripts/deployment_check.py output
+# Another update under an output root
+python3 scripts/deployment_check.py output --update u50
 
-# Or use default (output)
-python3 scripts/deployment_check.py
+# An update directory itself: the page checks only
+python3 scripts/deployment_check.py output/u50
+
+# The pre-merge wrapper takes the same arguments; PYTHON picks the interpreter
+PYTHON=python3.14 ./scripts/pre-merge-check.sh output-dev
 ```
 
+Pages live in `<output root>/<prefix>/`; the root `index.html` is only the router
+to the active update. A directory is an output root when it holds
+`<prefix>/index.html`. An output root without it (a router `index.html` but no
+generated `<prefix>/`) is an error that lists the update directories it holds.
+
 ## Checks Performed
+
+### Check R: Root Pages (output root only)
+- ✅ Root `index.html` exists and redirects (meta refresh or `location.replace`); missing or
+  no redirect is an error
+- ⚠️  A redirect that is not the active update's `index.html`, or whose target is not in the
+  tree, is a warning (a local tree may hold only the update just generated; CI's
+  `predeploy_guard.py` is the strict check)
+- ✅ `updates.html` exists (error if not); a missing link to the checked update is a warning
 
 ### Check 0: Home Page Loads
 - ✅ Verifies `index.html` exists
@@ -35,11 +52,14 @@ python3 scripts/deployment_check.py
 - ✅ "Highest DPS Build" shown for each trial
 
 ### Check 2: Trial Pages Content
+- ✅ Every trial whose home page tile shows a top build has its trial page (error if missing;
+  tiles saying "No leaderboard data" link trials with no page and are skipped)
 - ✅ Each trial page has at least 1 boss section
 - ✅ Each trial page has at least 1 build listed
 
 ### Check 3: Build Pages Content
-- ✅ Best player name is displayed (not "Unknown")
+- ✅ Best player is displayed: the value of the `div.info-box` labelled "Model player" is
+  neither empty nor "Unknown"
 - ✅ Mundus field is present (an "Unknown" mundus, meaning none was recorded for the model player, is a warning, not a failure; Unknown on more than 80% of one trial's build pages (at least 5) fails the check, since that looks like broken mundus detection)
 - ⚠️  Ability icons are present (warning if missing; slots are `div.abilities-bar > div.ability`,
   icon paths are resolved relative to the page)
@@ -123,8 +143,11 @@ tree it is about to upload, just before "Setup Pages":
 It fails (and nothing is deployed, so the live site stays as it was) when:
 - `output/index.html` does not redirect to the active update's `index.html`
   (`active_update` in `data/update_config.json`), or that page is missing.
-  main.py only logs a failed root-page generation and returns early on
-  "No reports found!"; both leave the committed `output/index.html` in place.
+  main.py only logs a failed root-page generation, which leaves the committed
+  `output/index.html` in place. (On "No reports found!", an ESO Logs outage,
+  main.py rebuilds the pages from the saved `builds.json`, as it does when a scan
+  finds no publishable builds; with no saved builds it writes no update pages and
+  this guard stops the deploy.)
 - the update the run generated has no `index.html`, `sitemap.xml` or readable
   `builds.json` with trials, or a sitemap URL has no file (a page that failed to render).
 
@@ -140,6 +163,9 @@ committed `output/index.html` redirects to `active_update` and that update's
 `index.html` is committed. The current update's pages are built by CI and never
 committed, so `deploy_only` is refused while `active_update` is the current update;
 use a scan run (`gh workflow run "Generate ESO Builds (Staggered)" -f trial_id=N`).
+`deploy_only` also publishes without the root `404.html` (main.py writes it on
+every scan run and it is never committed), so missing pages get GitHub's default
+404 until the next scan run deploys; the guard warns about it.
 
 Pages without a social card file only produce a warning annotation. The script
 uses the standard library only, so it also runs in `deploy_only` mode, where
@@ -183,8 +209,13 @@ python3 scripts/regenerate_archive.py u50 --clean --output-root /tmp/try   # ren
   are kept, reported, and checked too. It logs how many pages it removed and
   wrote.
 - Archived pages say "archived" in the header, and their footer and Top Builds tile
-  show the freeze date (the latest `last_updated` in `builds.json`) instead of the
-  render time.
+  show the update's end date (`ended` in `data/update_config.json`, e.g.
+  "Update 49 ended 8 June 2026", the same calendar date in every time zone)
+  instead of the render time, and its home page drops the per-trial scan times.
+  An update without `ended` shows its freeze date (the latest `last_updated` in
+  `builds.json`) and the per-trial scan times instead. The script logs the date
+  it used, warns when `ended` is missing, and refuses an `ended` that is not a
+  `YYYY-MM-DD` date.
 
 Freezing an update at a flip: `docs/UPDATE_FLIP.md` step 2.
 Tests: `python3 -m pytest tests/test_archives.py -q`

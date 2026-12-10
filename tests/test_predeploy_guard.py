@@ -11,9 +11,15 @@ import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
-from predeploy_guard import main as guard  # noqa: E402
+from predeploy_guard import main as guard, update_prefix  # noqa: E402
 
 SITE = "https://esobuild.com"
+ERROR = "::error title=Pre-deploy guard::"
+
+
+def errors(printed: str) -> list:
+    """The guard's error messages, in order (one per ::error line)."""
+    return [line[len(ERROR):] for line in printed.splitlines() if line.startswith(ERROR)]
 
 
 def _router(target: str, js_target: str = None) -> str:
@@ -27,14 +33,19 @@ def _page(prefix: str, card: str = None) -> str:
     return f"<html><head>{og}</head><body></body></html>"
 
 
-def make_site(tmp_path: Path, active="u51", current="u51", pages=("index.html", "a-b-c.html", "sanity's-edge.html")):
-    """A minimal good tree: root router -> active update, and a complete current update."""
+def make_site(tmp_path: Path, active="u51", current="u51", pages=("index.html", "a-b-c.html", "sanity's-edge.html"),
+              prefixes=None):
+    """A minimal good tree: root router -> active update, and a complete current update.
+    active and current are path prefixes; prefixes maps them to config keys when
+    the two differ (path_prefix != key)."""
     out = tmp_path / "output"
-    config = {"current_update": current, "active_update": active,
-              "updates": {k: {"path_prefix": k, "status": "active"} for k in {active, current}}}
+    keys = prefixes or {}
+    config = {"current_update": keys.get(current, current), "active_update": keys.get(active, active),
+              "updates": {keys.get(k, k): {"path_prefix": k, "status": "active"} for k in {active, current}}}
     (tmp_path / "config.json").write_text(json.dumps(config), encoding="utf-8")
     (out / active).mkdir(parents=True, exist_ok=True)
     (out / "index.html").write_text(_router(f"{active}/index.html"), encoding="utf-8")
+    (out / "404.html").write_text("<html>not found</html>", encoding="utf-8")
     (out / active / "index.html").write_text(_page(active), encoding="utf-8")
     update = out / current
     update.mkdir(parents=True, exist_ok=True)
@@ -65,30 +76,72 @@ def test_a_complete_site_passes(tmp_path, capsys):
     assert "all 3 URLs in u51/sitemap.xml have a file" in printed  # the apostrophe URL resolved
 
 
+WRONG_ROUTER = ("output/index.html redirects to {}, not the active update's u51/index.html "
+                "(root pages were not regenerated?)")
+
+
 @pytest.mark.parametrize("router, problem", [
-    (_router("u49/index.html"), "redirects to ['u49/index.html']"),
-    (_router("u51/index.html", js_target="u49/index.html"), "redirects to"),
-    ("<html><body>no redirect</body></html>", "has no redirect"),
+    (_router("u49/index.html"), WRONG_ROUTER.format(["u49/index.html"])),
+    (_router("u51/index.html", js_target="u49/index.html"), WRONG_ROUTER.format(["u49/index.html", "u51/index.html"])),
+    (_router("u49/index.html", js_target="u51/index.html"), WRONG_ROUTER.format(["u49/index.html", "u51/index.html"])),
+    # Targets that end in (or contain) u51/index.html but are not it: the match is exact.
+    (_router("xu51/index.html"), WRONG_ROUTER.format(["xu51/index.html"])),
+    (_router("/u51/index.html"), WRONG_ROUTER.format(["/u51/index.html"])),
+    (_router("../old/u51/index.html"), WRONG_ROUTER.format(["../old/u51/index.html"])),
+    (_router("https://example.com/u51/index.html"), WRONG_ROUTER.format(["https://example.com/u51/index.html"])),
+    (_router("u51/index.html?v=2"), WRONG_ROUTER.format(["u51/index.html?v=2"])),
+    ("<html><body>no redirect</body></html>", "output/index.html has no redirect (meta refresh or location.replace)"),
 ])
 def test_a_root_page_that_does_not_send_visitors_to_the_active_update_fails(tmp_path, capsys, router, problem):
+    """Both redirects must point at the active update: a browser without JS
+    follows the meta refresh, one with JS follows location.replace."""
     out = make_site(tmp_path)
     (out / "index.html").write_text(router, encoding="utf-8")
     assert run(tmp_path, out) == 1
-    assert problem in capsys.readouterr().out
+    assert errors(capsys.readouterr().out) == [problem]
+
+
+@pytest.mark.parametrize("active", [None, "", "absent"])
+def test_a_config_without_an_active_update_fails_by_name(tmp_path, capsys, active):
+    """Not 'redirects to ..., not the active update's None/index.html': the
+    router and the update are fine, only the config is missing its pointer."""
+    out = make_site(tmp_path)
+    config = json.loads((tmp_path / "config.json").read_text(encoding="utf-8"))
+    if active == "absent":
+        del config["active_update"]
+    else:
+        config["active_update"] = active
+    (tmp_path / "config.json").write_text(json.dumps(config), encoding="utf-8")
+    assert run(tmp_path, out) == 1
+    assert errors(capsys.readouterr().out) == ["update_config.json has no active_update"]
 
 
 def test_a_missing_root_page_fails(tmp_path, capsys):
     out = make_site(tmp_path)
     (out / "index.html").unlink()
     assert run(tmp_path, out) == 1
-    assert "output/index.html is missing" in capsys.readouterr().out
+    assert errors(capsys.readouterr().out) == ["output/index.html is missing"]
 
 
 def test_the_active_update_page_must_exist(tmp_path, capsys):
     out = make_site(tmp_path)
     (out / "u51" / "index.html").unlink()
     assert run(tmp_path, out, current="") == 1
-    assert "output/u51/index.html is missing" in capsys.readouterr().out
+    assert errors(capsys.readouterr().out) == ["the active update's page output/u51/index.html is missing"]
+
+
+def test_the_root_follows_path_prefix_not_the_config_key(tmp_path, capsys):
+    """active_update is a key; the router and the files use its path_prefix."""
+    out = make_site(tmp_path, active="live51", current="live51", prefixes={"live51": "u51"})
+    assert run(tmp_path, out, current="live51") == 0, capsys.readouterr().out
+    capsys.readouterr()
+    (out / "u51").mkdir()
+    (out / "u51" / "index.html").write_text(_page("u51"), encoding="utf-8")
+    (out / "index.html").write_text(_router("u51/index.html"), encoding="utf-8")   # the key, not the prefix
+    assert run(tmp_path, out, current="live51") == 1
+    assert errors(capsys.readouterr().out) == [
+        "output/index.html redirects to ['u51/index.html'], not the active update's live51/index.html "
+        "(root pages were not regenerated?)"]
 
 
 def test_deploy_only_mode_checks_only_the_root(tmp_path):
@@ -100,46 +153,83 @@ def test_deploy_only_mode_checks_only_the_root(tmp_path):
     assert run(tmp_path, out, current="") == 1
 
 
+def test_a_missing_404_page_only_warns(tmp_path, capsys):
+    """404.html is never committed, so a deploy_only run lacks it: say so, but
+    do not refuse the deploy (dead links get GitHub's default 404 meanwhile)."""
+    out = make_site(tmp_path)
+    (out / "404.html").unlink()
+    for current in ("u51", ""):
+        assert run(tmp_path, out, current=current) == 0
+        printed = capsys.readouterr().out
+        assert errors(printed) == []
+        assert "::warning title=Pre-deploy guard::output/404.html is missing" in printed
+    (out / "404.html").write_text("<html>not found</html>", encoding="utf-8")
+    assert run(tmp_path, out, current="") == 0
+    assert "OK   output/404.html exists" in capsys.readouterr().out
+
+
 def test_committed_output_today_would_be_refused_in_deploy_only_mode(capsys):
-    """The repo's committed output/ redirects to u49 and has no u51: deploy_only
-    would take the site down, so the guard refuses it."""
+    """The current update is built by CI and not committed, so while it is also
+    the active update (data/update_config.json), the committed output/ has no
+    page for the root to send visitors to: deploy_only would take the site
+    down, and the guard refuses it."""
+    config = json.loads((ROOT / "data" / "update_config.json").read_text(encoding="utf-8"))
+    active = update_prefix(config, config["active_update"])
+    current = update_prefix(config, config["current_update"])
     committed = ROOT / "output"
-    if not (committed / "index.html").is_file() or (committed / "u51" / "index.html").is_file():
-        pytest.skip("needs the committed output/ without a generated u51")
+    if active != current or not (committed / "index.html").is_file() or (committed / active / "index.html").is_file():
+        pytest.skip(f"needs the committed output/ without the active update {active} (also the current update)")
     assert guard([str(committed)]) == 1
-    assert "not the active update's u51/index.html" in capsys.readouterr().out
+    found = errors(capsys.readouterr().out)
+    assert f"the active update's page output/{active}/index.html is missing" in found, found
 
 
 @pytest.mark.parametrize("name", ["index.html", "sitemap.xml"])
 def test_the_generated_update_needs_its_index_and_sitemap(tmp_path, capsys, name):
-    out = make_site(tmp_path)
-    (out / "u51" / name).unlink()
-    assert run(tmp_path, out) == 1
-    assert f"u51/{name} is missing" in capsys.readouterr().out
+    """The generated update (u52) is not the active one (u51), so the root check
+    passes and only the update check can fail. (With one update for both, the
+    root check's 'output/u51/index.html is missing' matched this test too.)"""
+    out = make_site(tmp_path, active="u51", current="u52")
+    (out / "u52" / name).unlink()
+    assert run(tmp_path, out, current="u52") == 1
+    found = errors(capsys.readouterr().out)
+    expected = [f"u52/{name} is missing"]
+    if name == "index.html":   # the sitemap lists it
+        expected.append("1 of 3 URLs in u52/sitemap.xml have no file in u52/ (pages that failed to render?), "
+                        "e.g. ['https://esobuild.com/u52/index.html']")
+    assert found == expected
 
 
 @pytest.mark.parametrize("content, problem", [
     (None, "builds.json is missing or unreadable"),
     ("{not json", "builds.json is missing or unreadable"),
     ('{"trials": {}}', "builds.json has no trials"),
+    ('{"trials": null}', "builds.json has no trials"),
+    ('{"last_full_update": null}', "builds.json has no trials"),
     ("[]", "builds.json is missing or unreadable"),
+    (b'{"trials": {"Rockgrove\xff": {}}}', "builds.json is missing or unreadable"),   # not UTF-8
 ])
 def test_the_generated_update_needs_builds_with_trials(tmp_path, capsys, content, problem):
     out = make_site(tmp_path)
     builds = out / "u51" / "builds.json"
     if content is None:
         builds.unlink()
+    elif isinstance(content, bytes):
+        builds.write_bytes(content)
     else:
         builds.write_text(content, encoding="utf-8")
     assert run(tmp_path, out) == 1
-    assert problem in capsys.readouterr().out
+    found = errors(capsys.readouterr().out)
+    assert len(found) == 1 and found[0].startswith(f"u51/{problem}"), found
 
 
 def test_a_sitemap_page_that_failed_to_render_fails(tmp_path, capsys):
     out = make_site(tmp_path)
     (out / "u51" / "sanity's-edge.html").unlink()
     assert run(tmp_path, out) == 1
-    assert "1 of 3 URLs in u51/sitemap.xml have no file" in capsys.readouterr().out
+    assert errors(capsys.readouterr().out) == [
+        "1 of 3 URLs in u51/sitemap.xml have no file in u51/ (pages that failed to render?), "
+        "e.g. [\"https://esobuild.com/u51/sanity's-edge.html\"]"]
 
 
 def test_an_empty_sitemap_fails(tmp_path, capsys):
@@ -168,13 +258,82 @@ def test_sitemap_urls_resolve_whatever_the_site_base_url(tmp_path):
     assert run(tmp_path, out) == 0
 
 
-def test_a_sitemap_url_outside_the_update_fails(tmp_path, capsys):
-    out = make_site(tmp_path)
+def _sitemap(out, *urls):
     (out / "u51" / "sitemap.xml").write_text(
-        f"<urlset><url><loc>{SITE}/u51/a-b-c.html</loc></url>"
-        f"<url><loc>{SITE}/u50/a-b-c.html</loc></url></urlset>", encoding="utf-8")
+        "<urlset>" + "".join(f"<url><loc>{u}</loc></url>" for u in urls) + "</urlset>", encoding="utf-8")
+
+
+def _plant(out, rel):
+    """A file at output/<rel>, so a URL that names it would resolve if the guard
+    looked outside the update directory."""
+    path = out / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(_page("u51"), encoding="utf-8")
+
+
+@pytest.mark.parametrize("outside, planted", [
+    (f"{SITE}/u50/a-b-c.html", "u50/a-b-c.html"),             # another update
+    (f"{SITE}/xu51/a-b-c.html", "xu51/a-b-c.html"),           # /xu51/ is not /u51/
+    (f"{SITE}/u51/u51/a-b-c.html", None),                      # the prefix twice names u51/u51/a-b-c.html
+])
+def test_a_sitemap_url_outside_the_update_fails(tmp_path, capsys, outside, planted):
+    """Each URL names a file that does not exist in u51/, though a file of the
+    same name does (u51/a-b-c.html, and a planted one outside u51/): only the
+    /u51/ segment and the path after it decide."""
+    out = make_site(tmp_path)
+    if planted:
+        _plant(out, planted)
+    _sitemap(out, f"{SITE}/u51/a-b-c.html", outside)
     assert run(tmp_path, out) == 1
-    assert "1 of 2 URLs in u51/sitemap.xml have no file in u51/" in capsys.readouterr().out
+    assert errors(capsys.readouterr().out) == [
+        f"1 of 2 URLs in u51/sitemap.xml have no file in u51/ (pages that failed to render?), e.g. ['{outside}']"]
+
+
+def test_the_prefix_twice_resolves_to_the_nested_file(tmp_path):
+    out = make_site(tmp_path)
+    _plant(out, "u51/u51/a-b-c.html")
+    _sitemap(out, f"{SITE}/u51/u51/a-b-c.html")
+    assert run(tmp_path, out) == 0
+
+
+def test_a_nested_directory_url_names_its_index_page(tmp_path, capsys):
+    """/u51/sub/ is u51/sub/index.html, as /u51/ is u51/index.html."""
+    out = make_site(tmp_path)
+    _plant(out, "u51/sub/index.html")
+    _sitemap(out, f"{SITE}/u51/sub/", f"{SITE}/u51/sub/?x=1#y")
+    assert run(tmp_path, out) == 0, capsys.readouterr().out
+    capsys.readouterr()
+    (out / "u51" / "sub" / "index.html").unlink()
+    assert run(tmp_path, out) == 1
+    assert errors(capsys.readouterr().out) == [
+        f"2 of 2 URLs in u51/sitemap.xml have no file in u51/ (pages that failed to render?), "
+        f"e.g. ['{SITE}/u51/sub/', '{SITE}/u51/sub/?x=1#y']"]
+
+
+def test_query_and_fragment_are_not_part_of_the_file_name(tmp_path, capsys):
+    out = make_site(tmp_path)
+    _sitemap(out, f"{SITE}/u51/a-b-c.html?utm=x", f"{SITE}/u51/a-b-c.html#builds",
+             f"{SITE}/u51/?ref=y#top", f"{SITE}/u51/sanity&apos;s-edge.html?a=1&amp;b=2")
+    assert run(tmp_path, out) == 0, capsys.readouterr().out
+    capsys.readouterr()
+    (out / "u51" / "a-b-c.html").unlink()
+    assert run(tmp_path, out) == 1
+    assert errors(capsys.readouterr().out) == [
+        f"2 of 4 URLs in u51/sitemap.xml have no file in u51/ (pages that failed to render?), "
+        f"e.g. ['{SITE}/u51/a-b-c.html?utm=x', '{SITE}/u51/a-b-c.html#builds']"]
+
+
+def test_files_that_are_not_utf8_do_not_crash_the_guard(tmp_path, capsys):
+    """A stray byte in the router, sitemap or a page is read with replacement,
+    not a traceback (which would end the step without the guard's report)."""
+    out = make_site(tmp_path)
+    (out / "index.html").write_bytes(_router("u51/index.html").encode() + b"<!-- caf\xe9 -->")
+    sitemap = out / "u51" / "sitemap.xml"
+    sitemap.write_bytes(sitemap.read_bytes().replace(b"<urlset>", b"<urlset><!-- \xff -->"))
+    page = out / "u51" / "a-b-c.html"
+    page.write_bytes(page.read_bytes().replace(b"<body>", b"<body>\x92"))
+    assert run(tmp_path, out) == 0
+    assert "0 error(s), 0 warning(s)" in capsys.readouterr().out
 
 
 def test_a_card_outside_the_update_cards_dir_does_not_count(tmp_path, capsys):

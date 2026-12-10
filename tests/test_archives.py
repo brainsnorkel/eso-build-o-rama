@@ -12,12 +12,23 @@ scripts/regenerate_archive.py and the archived mode of the pages (o56).
   are quick to draw) with --clean and planted files: no root pages, the orphan
   page and its stale card go, data and symlinks stay, production canonicals,
   no development markers, every linked CSV and social card exists, archived
-  wording and the freeze date.
+  wording and the update's end date (a calendar date with no time zone
+  conversion, rendered in a zone west of UTC; no per-trial scan times and the
+  label once in the footer), which the script logs. A label-less archive
+  reads "Ended <date>".
+- Without an end date in the config the pages fall back to the freeze date
+  (the latest last_updated) and per-trial scan times exactly as before, and
+  the script warns; a malformed end date is refused by the script and
+  ignored by the generator. The repo's end dates are pinned Mondays.
+- Every reader of data/update_config.json (main.py, page_generator,
+  regenerate_archive, predeploy_guard, deployment_check, game_data and the
+  workflow's inline Python) tolerates the "ended" key.
 - Small in-process runs for the exit status: 1 when a page fails to render,
   when stale pages without --clean have a bad canonical or CSV link, when the
   render writes nothing, or when the generator is not archived after all.
 - The u51 fixture rendered through main.py's --regenerate-only path: no
-  archived wording, and main.py still writes the root pages and prunes cards.
+  archived wording or end date, and main.py still writes the root pages and
+  prunes cards.
 
 Nothing under output/ is written: the committed u50 builds.json is read and
 copied to tmp, and every render goes to a tmp directory. The committed archive
@@ -34,6 +45,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import textwrap
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -44,6 +56,8 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "scripts"))
 
+import deployment_check  # noqa: E402
+import predeploy_guard  # noqa: E402
 import regenerate_archive  # noqa: E402
 from src.eso_build_o_rama.data_store import DataStore  # noqa: E402
 from src.eso_build_o_rama.page_generator import PageGenerator  # noqa: E402
@@ -55,7 +69,19 @@ PREFIX = "u50"
 SITE = "https://esobuild.com"
 KEEP_TRIALS = ("Kyne's Aegis", "Rockgrove")   # an apostrophe trial; both count for Top Builds
 BUILDS_PER_TRIAL = 4
-ROOT_PAGES = ("index.html", "updates.html", "sitemap-index.xml", "robots.txt")
+ROOT_PAGES = ("index.html", "updates.html", "sitemap-index.xml", "robots.txt", "404.html")
+CONFIG = ROOT / "data" / "update_config.json"
+WORKFLOW = ROOT / ".github" / "workflows" / "generate-builds.yml"
+# u50's end date in data/update_config.json (the day Update 51 launched), and how
+# every reader sees it whatever their time zone.
+U50_ENDED, U50_ENDED_TEXT = "2026-09-28", "28 September 2026"
+# Every end date in data/update_config.json: the PC launch Monday of the next
+# update, bounded by the last report date of the update and the first report
+# date of its successor (evidence in the PR).
+REPO_END_DATES = {"u48": "2026-03-09", "u49": "2026-06-08", "u50": U50_ENDED}
+# A zone west of UTC, where a midnight-UTC date read as an instant is the day
+# before, and one far east of it.
+WEST_TZ, EAST_TZ = "America/Los_Angeles", "Pacific/Kiritimati"
 
 
 # --- helpers -----------------------------------------------------------------
@@ -105,6 +131,11 @@ def _pages(directory: Path):
     return sorted(p for p in directory.glob("*.html") if p.is_file() and not p.is_symlink())
 
 
+def _text(element) -> str:
+    """element's text with every run of whitespace as one space."""
+    return " ".join(element.get_text(" ").split())
+
+
 def _soup(page: Path) -> BeautifulSoup:
     return BeautifulSoup(page.read_text(encoding="utf-8"), "html.parser")
 
@@ -112,8 +143,8 @@ def _soup(page: Path) -> BeautifulSoup:
 # --- refusals ----------------------------------------------------------------
 
 
-def _config(current="u51", active="u51", status="archived") -> dict:
-    return {
+def _config(current="u51", active="u51", status="archived", ended=None) -> dict:
+    config = {
         "current_update": current,
         "active_update": active,
         "updates": {
@@ -121,12 +152,17 @@ def _config(current="u51", active="u51", status="archived") -> dict:
             "u51": {"label": "Update 51", "path_prefix": "u51", "status": "active", "partition": 30},
         },
     }
+    if ended is not None:
+        config["updates"]["u50"]["ended"] = ended
+    return config
 
 
 REFUSALS = {
     # case: (config or None for the repo's, prefix, output root name, builds.json text or None, message)
     "unknown prefix": (None, "u99", "out", "valid", "is not an update"),
     "status not archived": (_config(status="pending"), "u50", "out", "valid", "not 'archived'"),
+    "end date not a date": (_config(ended="28 Sep 2026"), "u50", "out", "valid", "is not a YYYY-MM-DD date"),
+    "end date not a day": (_config(ended="2026-09-31"), "u50", "out", "valid", "is not a YYYY-MM-DD date"),
     "current update": (_config(current="u50"), "u50", "out", "valid", "is the current_update"),
     "repo's current update": (None, "u51", "out", "valid", "not 'archived'"),
     "dev output path": (None, "u50", "output-dev", "valid", "development"),
@@ -270,6 +306,7 @@ def archive_run(tmp_path_factory):
 
     env = {k: v for k, v in os.environ.items() if k not in ("ESOLOGS_ID", "ESOLOGS_SECRET")}
     env["PYTHONDONTWRITEBYTECODE"] = "1"
+    env["TZ"] = WEST_TZ   # a server-side local-time conversion of the end date shows here
     # No --output-root: the default, <repo>/output, whose absolute path has "dev" in it.
     proc = subprocess.run(
         [sys.executable, "-c", RUNNER, str(repo / "scripts" / SCRIPT.name), PREFIX, "--clean"],
@@ -374,7 +411,8 @@ def test_archived_wording(archive_run):
         text = page.read_text(encoding="utf-8")
         assert "Update 50 · archived</span>" in text, page.name
         assert "updated daily" not in text, page.name
-        assert "Archived. Last updated <span" in text, page.name
+        assert "Archived. Update 50 ended <time" in text, page.name
+        assert "Last updated" not in text, page.name
     about = _soup(update / "about.html").get_text(" ", strip=True)
     assert "so far" not in about
     assert "Update 50 is archived" in about
@@ -392,14 +430,134 @@ def test_archived_wording(archive_run):
     assert set(changefreqs) == {"yearly"}, sorted(set(changefreqs))
 
 
-def test_freeze_date_is_the_latest_last_updated(archive_run):
+def _assert_no_time_zone_conversion(element, where):
+    """Nothing in element is something the pages' scripts convert to the
+    reader's local time (#generated-timestamp, .trial-timestamp, data-utc)."""
+    assert element.find(attrs={"data-utc": True}) is None, where
+    assert element.find(id="generated-timestamp") is None, where
+    assert not element.select(".trial-timestamp"), where
+
+
+def test_end_date_is_shown_as_a_calendar_date(archive_run):
+    assert json.loads(CONFIG.read_text(encoding="utf-8"))["updates"][PREFIX]["ended"] == U50_ENDED
     update = archive_run["update"]
-    frozen = _latest_last_updated(update / "builds.json")
     for page in _pages(update):
-        footer = _soup(page).find(id="generated-timestamp")
-        assert footer["data-utc"] == frozen and footer.get_text() == frozen, page.name
-    tile = _soup(update / "index.html").find(id="tile-top-time").find(attrs={"data-utc": True})
-    assert tile["data-utc"] == frozen
+        soup = _soup(page)
+        footer = soup.find("footer")
+        ended = footer.find("time", id="update-ended")
+        assert ended is not None and ended["datetime"] == U50_ENDED, page.name
+        assert ended.get_text() == U50_ENDED_TEXT, page.name
+        footer_text = _text(footer)
+        assert f"Archived. Update 50 ended {U50_ENDED_TEXT} | Version " in footer_text, page.name
+        assert footer_text.count("Update 50") == 1, footer_text   # the label once, not twice
+        _assert_no_time_zone_conversion(footer, page.name)
+        # No scan time anywhere: the end date is the only date an archive shows.
+        _assert_no_time_zone_conversion(soup, page.name)
+    home = _soup(update / "index.html")
+    tile = home.find(id="tile-top-time")
+    assert tile.get_text(" ", strip=True) == f"Update 50 ended {U50_ENDED_TEXT}"
+    assert tile.find("time")["datetime"] == U50_ENDED
+    _assert_no_time_zone_conversion(tile, "Top Builds tile")
+    # The kept trials were scanned (they have last_updated), yet their tiles
+    # carry no time and do not point at one.
+    builds = json.loads((update / "builds.json").read_text(encoding="utf-8"))["trials"]
+    assert all(builds[name].get("last_updated") for name in KEEP_TRIALS)
+    assert [t.get_text() for t in home.select(".tile-time")] == [tile.get_text()]
+    for link in home.select("a.tile"):
+        assert "-time" not in link.get("aria-describedby", "").replace("tile-top-time", ""), link
+
+
+def test_script_logs_the_end_date(archive_run):
+    frozen = _latest_last_updated(archive_run["update"] / "builds.json")
+    assert f"update ended {U50_ENDED} (last scan {frozen})" in archive_run["proc"].stderr
+    assert "freeze date" not in archive_run["proc"].stderr
+    assert 'has no "ended"' not in archive_run["proc"].stderr
+
+
+TZ_PROBE = """
+import sys
+sys.path.insert(0, sys.argv[1])
+from src.eso_build_o_rama.page_generator import PageGenerator
+print("|".join(PageGenerator.end_date_text(d) for d in sys.argv[2:]))
+"""
+
+
+@pytest.mark.parametrize("zone", ["UTC", WEST_TZ, EAST_TZ])
+def test_end_date_text_is_the_same_in_every_time_zone(zone):
+    """end_date_text in a fresh interpreter with TZ set: a date read as a
+    midnight-UTC instant and shown in local time would be a day early west of
+    UTC; one read as local midnight and shown in UTC, a day early east of it."""
+    env = {k: v for k, v in os.environ.items() if k not in ("ESOLOGS_ID", "ESOLOGS_SECRET")}
+    env.update(TZ=zone, PYTHONDONTWRITEBYTECODE="1")
+    proc = subprocess.run(
+        [sys.executable, "-c", TZ_PROBE, str(ROOT), "2026-09-28", "2026-03-09", "2026-01-01"],
+        env=env, capture_output=True, text=True, timeout=120,
+    )
+    assert proc.returncode == 0, proc.stderr
+    assert proc.stdout.strip() == "28 September 2026|9 March 2026|1 January 2026"
+
+
+def test_parse_end_date():
+    assert PageGenerator.parse_end_date("2026-06-08") == "2026-06-08"
+    for bad in ("2026-6-8", "2026-02-30", "8 June 2026", "2026-06-08T00:00:00Z", "", None, 20260608):
+        with pytest.raises(ValueError, match="is not a YYYY-MM-DD date"):
+            PageGenerator.parse_end_date(bad)
+
+
+def _config_without_end_dates(work: Path, ended=None) -> Path:
+    """The repo's update_config.json with every "ended" removed (or u50's set
+    to ended), written to work; returns its path."""
+    config = json.loads(CONFIG.read_text(encoding="utf-8"))
+    for info in config["updates"].values():
+        info.pop("ended", None)
+    if ended is not None:
+        config["updates"][PREFIX]["ended"] = ended
+    path = work / "update_config.json"
+    path.write_text(json.dumps(config, indent=2), encoding="utf-8")
+    return path
+
+
+def test_without_an_end_date_the_freeze_date_is_shown(small_archive, monkeypatch, caplog):
+    """No "ended" in the config: the footer and Top Builds tile show the latest
+    last_updated, converted to local time by the pages' scripts, as before."""
+    out_root, update = small_archive
+    config = _config_without_end_dates(out_root.parent)
+    monkeypatch.setattr(regenerate_archive, "CONFIG", config)
+    monkeypatch.setattr(PageGenerator, "UPDATE_CONFIG", config)
+    assert regenerate_archive.regenerate(PREFIX, out_root, clean=False) == 0, caplog.text
+    frozen = _latest_last_updated(update / "builds.json")
+    footer_line = (f'Archived. Last updated <span id="generated-timestamp" data-utc="{frozen}">'
+                   f'{frozen}</span> |')
+    for page in _pages(update):
+        text = page.read_text(encoding="utf-8")
+        assert footer_line in text, page.name
+        assert "update-ended" not in text and " ended <time" not in text, page.name
+        assert "| Update 50 |" in _text(_soup(page).find("footer")), page.name
+    home = _soup(update / "index.html")
+    tile = home.find(id="tile-top-time")
+    assert tile.find(class_="trial-timestamp")["data-utc"] == frozen
+    # The trial tiles keep their scan times, converted by the page script.
+    scanned = json.loads((update / "builds.json").read_text(encoding="utf-8"))["trials"]["Rockgrove"]
+    stamps = [s["data-utc"] for s in home.select("a.tile .tile-time .trial-timestamp")]
+    assert stamps == [frozen, scanned["last_updated"]], stamps
+    rockgrove = home.find("a", href=PageGenerator.trial_page_filename("Rockgrove"))
+    time_id = rockgrove.find(class_="tile-time")["id"]
+    assert rockgrove["aria-describedby"].split()[0] == time_id
+    assert f"freeze date {frozen}" in caplog.text and "update ended" not in caplog.text
+    warnings = [r.getMessage() for r in caplog.records
+                if r.name == "regenerate_archive" and r.levelno == logging.WARNING]
+    assert any(m.startswith('u50 has no "ended" in update_config.json') for m in warnings), warnings
+
+
+def test_a_malformed_end_date_is_ignored_by_the_generator(tmp_path_factory, monkeypatch, caplog):
+    work = _work_dir(tmp_path_factory, "badend")
+    monkeypatch.setattr(PageGenerator, "UPDATE_CONFIG", _config_without_end_dates(work, ended="Sept 28"))
+    with caplog.at_level(logging.WARNING, logger="src.eso_build_o_rama.page_generator"):
+        assert PageGenerator.end_date(PREFIX) is None
+    assert "Ignoring the end date of u50" in caplog.text
+    monkeypatch.setattr(PageGenerator, "UPDATE_CONFIG", _config_without_end_dates(work))
+    assert PageGenerator.end_date(PREFIX) is None
+    assert PageGenerator.update_status(PREFIX) == "archived"
 
 
 def test_latest_last_updated_converts_to_utc():
@@ -548,6 +706,7 @@ def test_main_regenerate_only_still_prunes_cards(current_run):
 def test_current_update_has_no_archived_wording(current_run):
     update = current_run["update"]
     assert not current_run["app"].page_generator.archived
+    assert current_run["app"].page_generator.ended is None
     pages = _pages(update)
     assert len(pages) > 10
     for page in pages:
@@ -555,6 +714,15 @@ def test_current_update_has_no_archived_wording(current_run):
         assert "Update 51 · updated daily</span>" in text, page.name
         assert "archived" not in text.lower(), page.name
         assert "Archived. Last updated" not in text, page.name
+        assert "update-ended" not in text and " ended <time" not in text, page.name
+        assert 'Updated <span id="generated-timestamp" data-utc="' in text, page.name
+        assert "| Update 51 |" in _text(_soup(page).find("footer")), page.name
+    home = _soup(update / "index.html")
+    tile = home.find(id="tile-top-time")
+    assert tile.find(class_="trial-timestamp")["data-utc"]
+    fixture_trials = json.loads(FIXTURE.read_text(encoding="utf-8"))["trials"]
+    scanned = sum(1 for t in fixture_trials.values() if t.get("last_updated"))
+    assert scanned and len(home.select("a.tile .tile-time .trial-timestamp")) == scanned + 1
     about = _soup(update / "about.html").get_text(" ", strip=True)
     assert "whole update so far" in about
     assert 'an up-to-date report' in about and '"what is meta right now?"' in about
@@ -571,3 +739,100 @@ def test_update_status_reads_the_config():
         assert PageGenerator.update_status(info.get("path_prefix", key)) == info.get("status", "")
     assert PageGenerator.update_status("") == ""
     assert PageGenerator.update_status("u99") == ""
+
+
+def test_an_end_date_on_a_live_update_is_ignored(tmp_path_factory, monkeypatch):
+    """Only an archived update shows its end date."""
+    work = _work_dir(tmp_path_factory, "liveend")
+    config = json.loads(CONFIG.read_text(encoding="utf-8"))
+    config["updates"]["u51"]["ended"] = "2026-12-07"
+    (work / "update_config.json").write_text(json.dumps(config), encoding="utf-8")
+    monkeypatch.setattr(PageGenerator, "UPDATE_CONFIG", work / "update_config.json")
+    pg = _OfflinePageGenerator(template_dir=str(ROOT / "templates"), output_dir=str(work / "u51"),
+                               update_prefix="u51", update_label="Update 51", write_cards=False)
+    assert not pg.archived and pg.ended is None
+    assert "update_ended" not in pg._get_common_context()
+
+
+def test_an_archive_without_a_label_says_ended(tmp_path_factory, monkeypatch):
+    """No update_label: the footer and Top Builds tile read "Ended <date>", and a
+    scanned trial's tile still carries no time."""
+    work = _work_dir(tmp_path_factory, "nolabel")
+    monkeypatch.setattr(PageGenerator, "UPDATE_CONFIG", _config_without_end_dates(work, ended=U50_ENDED))
+    out = work / PREFIX
+    out.mkdir()
+    pg = _OfflinePageGenerator(template_dir=str(ROOT / "templates"), output_dir=str(out),
+                               update_prefix=PREFIX, update_label="", write_cards=False)
+    assert pg.archived and pg.ended == U50_ENDED
+    home = _soup(Path(pg.generate_home_page({}, {"Rockgrove": {"last_updated": "2026-12-09T23:27:00Z"}})))
+    footer = _text(home.find("footer"))
+    assert f"Archived. Ended {U50_ENDED_TEXT} | Version " in footer, footer
+    assert home.find(id="tile-top-time").get_text(" ", strip=True) == f"Ended {U50_ENDED_TEXT}"
+    _assert_no_time_zone_conversion(home, "label-less home page")
+
+
+# --- readers of data/update_config.json ---------------------------------------------
+
+
+def test_the_repo_config_end_dates():
+    """Only archived updates carry "ended"; each is a YYYY-MM-DD date and they
+    rise in update order. u48, u49 and u50 have one."""
+    updates = json.loads(CONFIG.read_text(encoding="utf-8"))["updates"]
+    ended = {key: info["ended"] for key, info in updates.items() if "ended" in info}
+    assert {"u48", "u49", "u50"} <= set(ended), ended
+    assert {key: ended[key] for key in REPO_END_DATES} == REPO_END_DATES
+    for key, value in ended.items():
+        assert updates[key]["status"] == "archived", key
+        assert PageGenerator.parse_end_date(value) == value, key
+        assert datetime.strptime(value, "%Y-%m-%d").weekday() == 0, f"{key} ended {value}: not a Monday"
+    assert list(ended.values()) == sorted(ended.values())
+    for key in ended:
+        assert PageGenerator.end_date(updates[key].get("path_prefix", key)) == ended[key]
+
+
+def test_config_readers_tolerate_the_end_date():
+    from src.eso_build_o_rama.game_data import GameData
+    from src.eso_build_o_rama.main import ESOBuildORM
+
+    config = json.loads(CONFIG.read_text(encoding="utf-8"))
+    assert any("ended" in info for info in config["updates"].values())
+    for key, info in config["updates"].items():
+        assert ESOBuildORM.partition_for(config, key) == info["partition"], key
+        assert PageGenerator.update_status(info.get("path_prefix", key)) == info["status"], key
+        assert predeploy_guard.update_prefix(config, key) == info.get("path_prefix", key), key
+    current = config["updates"][config["current_update"]].get("path_prefix", config["current_update"])
+    assert deployment_check.current_update_prefix(CONFIG) == current
+    assert deployment_check.config_prefix(config, "active_update") == predeploy_guard.update_prefix(
+        config, config["active_update"])
+    assert GameData._configured_update() == config["current_update"]
+
+
+def _workflow_config_snippets():
+    """The inline Python in generate-builds.yml that reads data/update_config.json:
+    the python3 -c one-liners and the python3 heredocs."""
+    text = WORKFLOW.read_text(encoding="utf-8")
+    one_liners = re.findall(r'python3 -c "([^"]*update_config\.json[^"]*)"', text)
+    heredocs = [textwrap.dedent(body) for body in
+                re.findall(r"python3 << 'EOF'\n(.*?)\n[ \t]*EOF\n", text, re.S)
+                if "update_config.json" in body]
+    return one_liners, heredocs
+
+
+def test_workflow_inline_python_tolerates_the_end_date():
+    """Run against the repo config (it has "ended" keys) from the repo root, as
+    the workflow does. The heredoc only lists output/<prefix>/ directories."""
+    config = json.loads(CONFIG.read_text(encoding="utf-8"))
+    assert any("ended" in info for info in config["updates"].values())
+    one_liners, heredocs = _workflow_config_snippets()
+    assert len(one_liners) >= 2 and heredocs, (one_liners, heredocs)
+    env = {k: v for k, v in os.environ.items() if k not in ("ESOLOGS_ID", "ESOLOGS_SECRET")}
+    env["PYTHONDONTWRITEBYTECODE"] = "1"
+    outputs = []
+    for code in one_liners + heredocs:
+        code = code.replace("${UPDATE_VERSION}", "u49")
+        proc = subprocess.run([sys.executable, "-c", code], cwd=ROOT, env=env,
+                              capture_output=True, text=True, timeout=60)
+        assert proc.returncode == 0 and "Traceback" not in proc.stderr, (code, proc.stderr)
+        outputs.append(proc.stdout.strip())
+    assert config["current_update"] in outputs and "u49" in outputs, outputs
+

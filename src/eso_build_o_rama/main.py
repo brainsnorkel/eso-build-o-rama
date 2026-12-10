@@ -141,6 +141,7 @@ class ESOBuildORM:
                 self.page_generator.generate_updates_page(self.get_version())
                 self.page_generator.generate_sitemap_index(self.get_version())
                 self.page_generator.generate_root_robots_txt(self.get_version())
+                self.page_generator.generate_404_page(self.get_version())
             except Exception as e:
                 logger.warning(f"Failed to generate root-level pages: {e}")
         self.page_generator.prune_social_cards()
@@ -186,7 +187,12 @@ class ESOBuildORM:
             all_reports = await self.scanner.scan_all_trials(trials_to_scan, top_n=12)
             
             if not all_reports:
-                logger.error("No reports found!")
+                # An ESO Logs outage looks like this (rankings come back empty).
+                # Rebuild the pages from the saved builds.json so the run still
+                # deploys the last good data; with no saved builds no update pages
+                # are written and the pre-deploy guard stops the deploy.
+                logger.warning("No reports found! Regenerating pages from saved builds")
+                await self._regenerate_from_saved_builds()
                 return
             
             logger.info(f"Successfully scanned {len(all_reports)} trials")
@@ -296,7 +302,7 @@ class ESOBuildORM:
             
             # Generate root-level pages when running with update versioning
             if self.update_version:
-                logger.info("Generating root-level pages (router, updates directory, sitemap index)...")
+                logger.info("Generating root-level pages (router, updates directory, sitemap index, 404)...")
                 try:
                     router_path = self.page_generator.generate_router_page(self.get_version())
                     logger.info(f"Generated root router: {router_path}")
@@ -306,6 +312,8 @@ class ESOBuildORM:
                     logger.info(f"Generated sitemap index: {sitemap_idx_path}")
                     root_robots_path = self.page_generator.generate_root_robots_txt(self.get_version())
                     logger.info(f"Generated root robots.txt: {root_robots_path}")
+                    not_found_path = self.page_generator.generate_404_page(self.get_version())
+                    logger.info(f"Generated root 404 page: {not_found_path}")
                 except Exception as e:
                     logger.warning(f"Failed to generate root-level pages: {e}")
             self.page_generator.prune_social_cards()

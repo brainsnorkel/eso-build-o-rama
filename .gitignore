@@ -45,6 +45,9 @@ logs/
 # Development output (not for production)
 output-dev/
 
+# Root 404 page: written by every run (PageGenerator.generate_404_page), never committed
+output/404.html
+
 # Data
 data/
 *.csv

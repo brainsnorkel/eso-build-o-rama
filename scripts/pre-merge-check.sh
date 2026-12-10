@@ -2,15 +2,28 @@
 # Pre-merge check script - Run this before merging to main
 #
 # Usage:
-#   ./scripts/pre-merge-check.sh [output-dir]
+#   ./scripts/pre-merge-check.sh [output-dir] [--update PREFIX]
+#
+# output-dir is an output root (checks <output-dir>/<current update>/ and the
+# root pages) or an update directory. Extra arguments go to deployment_check.py.
+# PYTHON picks the interpreter (default python3).
 #
 # Example:
 #   ./scripts/pre-merge-check.sh output-dev
+#   PYTHON=python3.14 ./scripts/pre-merge-check.sh output-dev --update u50
 
 set -e  # Exit on error
 
-OUTPUT_DIR="${1:-output-dev}"
-CURRENT_BRANCH=$(git branch --show-current)
+# output-dir is the first argument unless that is an option (e.g. --update u50
+# on its own), as deployment_check.py's own default would apply.
+OUTPUT_DIR="output-dev"
+if [ $# -gt 0 ] && [[ "$1" != -* ]]; then
+    OUTPUT_DIR="$1"
+    shift
+fi
+PYTHON="${PYTHON:-python3}"
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+CURRENT_BRANCH=$(git -C "$REPO_ROOT" branch --show-current)
 
 echo ""
 echo "╔════════════════════════════════════════════════════════════════╗"
@@ -19,6 +32,7 @@ echo "╚═══════════════════════�
 echo ""
 echo "Current branch: $CURRENT_BRANCH"
 echo "Output directory: $OUTPUT_DIR"
+echo "Python: $PYTHON"
 echo ""
 
 # Step 1: Check if output directory exists
@@ -30,7 +44,7 @@ if [ ! -d "$OUTPUT_DIR" ]; then
     if [[ $REPLY =~ ^[Yy]$ ]]; then
         echo ""
         echo "🔨 Generating test build (Aetherian Archive)..."
-        python3 -m src.eso_build_o_rama.main --trial-id 1
+        (cd "$REPO_ROOT" && "$PYTHON" -m src.eso_build_o_rama.main --trial-id 1)
     else
         echo ""
         echo "❌ Cannot run checks without generated output"
@@ -44,9 +58,8 @@ echo "🔍 Running deployment readiness check..."
 echo "────────────────────────────────────────────────────────────────"
 echo ""
 
-python3 scripts/deployment_check.py "$OUTPUT_DIR"
-
-if [ $? -ne 0 ]; then
+# 'if !' so a failure reaches the banner below instead of stopping 'set -e'
+if ! "$PYTHON" "$REPO_ROOT/scripts/deployment_check.py" "$OUTPUT_DIR" "$@"; then
     echo ""
     echo "╔════════════════════════════════════════════════════════════════╗"
     echo "║                    ❌ CHECK FAILED                             ║"

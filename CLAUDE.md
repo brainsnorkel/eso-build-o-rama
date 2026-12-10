@@ -33,8 +33,8 @@ python -m src.eso_build_o_rama.main --test
 cd output-dev && python3 -m http.server 8080
 
 # Run deployment checks (REQUIRED before merging to main)
-./scripts/pre-merge-check.sh output-dev/u51     # the update directory, not the output root
-python3 scripts/deployment_check.py output-dev/u51
+./scripts/pre-merge-check.sh output-dev     # output-dev/<current update>/ plus the root pages; PYTHON=python3.14 to pick the interpreter
+python3 scripts/deployment_check.py output-dev     # or an update directory, e.g. output/u50
 
 # Test API client
 python tests/test_api_client.py
@@ -148,7 +148,7 @@ gh run view <run_id> --log
 **BEFORE merging ANY branch to main**, you MUST:
 
 1. Generate test build: `python3 -m src.eso_build_o_rama.main --trial-id 1`
-2. Run deployment check: `./scripts/pre-merge-check.sh output-dev/u51` (the update directory)
+2. Run deployment check: `./scripts/pre-merge-check.sh output-dev` (checks the current update's directory and the root pages)
 3. All checks must pass (exit code 0)
 4. Only then merge: `git checkout main && git merge develop`
 
@@ -200,6 +200,7 @@ There is no response cache (removed in Oct 2025, see `docs/CACHE_REMOVAL.md`): e
 - `current_update` is what the cron generates; `active_update` is where the root redirect points
 - Every update carries its ESO Logs ranking `partition`; never flip without one
 - Switching updates: follow `docs/UPDATE_FLIP.md` (freeze the outgoing update first)
+- An archived update may carry `ended` (`YYYY-MM-DD`, the day its successor launched on PC); its pages show that date, not the last scan time
 
 **data/trials.json**:
 - List of trials with IDs, names, abbreviations
@@ -401,6 +402,10 @@ Every page has its own card, drawn by `social_cards.py` while the pages are gene
 Automatically generated on every build:
 - `sitemap.xml` - All pages with last modified dates, priorities
 - `robots.txt` - Allows all crawlers, points to sitemap, excludes cache/
+
+### Missing Pages (404.html)
+
+`PageGenerator.generate_404_page()` writes `output/404.html` (the site root) in both `main.py` root-page blocks; `scripts/regenerate_archive.py` does not. Never commit or hand-edit it (gitignored). GitHub Pages serves it with HTTP 404 at the missing path, so every link in it is root-relative. Its script sends a dead `/uNN/{trial}-{boss}-{slug}.html` to that update's trial page `#boss`, `/uNN/tldr-*.html` to Top Builds, a dead trial page to the update's home page, and a legacy root page to its `/u48/` copy (else the active update). The map is built at render time from the generator's file name helpers, `trials.json`, `trial_bosses.json` plus Trash Builds, and the files under `output/<prefix>/`: it redirects only to pages that exist, only ever up the hierarchy, never to `/`, and never for non-`.html` paths (`/uNN/builds.json` stays a plain 404 for the workflow's bootstrap). noindex; not in any sitemap. A `deploy_only` run publishes without it (`predeploy_guard.py` warns). Tests: `tests/test_404_page.py` (runs the page's own script with node).
 
 ## UI and Templates
 

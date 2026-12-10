@@ -383,7 +383,7 @@ Each rendered build page has a title of its own. `PageGenerator._get_page_title`
 - The sets come last because search results and link previews often show only the first 60-70 characters.
 - A page's filename is normally built from the same skill lines and sets within one trial and boss, so different page files get different titles. `tests/test_page_titles.py` checks that no two build pages in renders of the fixture or u48-u50 share a title.
 - `<title>` adds " | ESO Build Guide", og:title adds " | ESO Build", and twitter:title uses the bare title.
-- The committed pages of frozen archives (u48-u50) keep their old, often shared titles until they are re-frozen (see "Archived Updates Are Frozen"). u48 pages that its builds.json no longer produces keep them even then, unless `scripts/regenerate_archive.py --clean` removes them.
+- The archives u48-u50 were re-rendered with these titles in December 2026, and `tests/test_archives.py` holds every committed archive to unique titles. An archive keeps the titles of its last render (see "Archived Updates Are Frozen").
 
 ### Structured Data
 
@@ -449,7 +449,7 @@ Templates use these helpers instead of formatting raw data themselves:
 
 ### Archived Updates Are Frozen
 
-`output/u48` to `u50` (and any other archived update) are committed HTML from the day each update was frozen. Template changes affect only the update the cron regenerates (`current_update`) and offline renders; archived pages keep their old design until someone re-freezes them on purpose (`--regenerate-only`, see `docs/UPDATE_FLIP.md`). Never edit `output/` by hand.
+`output/u48` to `u50` (and any other archived update) are committed HTML from their last render by `scripts/regenerate_archive.py` (u48-u50: December 2026). Template changes affect only the update the cron regenerates (`current_update`) and offline renders; archived pages keep the design of their last render until someone re-renders them on purpose (`scripts/regenerate_archive.py <prefix> --clean`, see `docs/UPDATE_FLIP.md` step 2). Never edit `output/` by hand.
 
 ### ESO-Hub Tooltips
 

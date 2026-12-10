@@ -160,8 +160,9 @@ current templates (after the 2026 UI refresh) do. Shared markup lives in
   `color_contrast_verification.md`.
 - **Ability icons** are game images. Their alt text is "<ability> from <skill line>".
 - **External sites** (ESO Logs, ESO-Hub) are outside our control.
-- **Archived updates** (`output/u48` to `u50`) are frozen HTML from before the
-  refresh and keep the old markup.
+- **Archived updates** (`output/u48` to `u50`) are committed HTML from their
+  last render (December 2026, with the current templates), so this page covers
+  them too. A later template change reaches them only when they are re-rendered.
 
 ## Reporting issues
 

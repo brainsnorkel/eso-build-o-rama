@@ -25,7 +25,7 @@ citation such as "(data-quant §4.1)" names a section of a research report, and 
 
 PR 1b merges before PR 2. Until PR 2 merges, no page shows a 2pc line; §4.2, §4.3 and §4.5 describe what it
 adds. The archives u48-u50 gain the lines when they are next regenerated: `o56` regenerates them after PR 2, and
-after `3or.7` has repaired u49. After PR 2 the owner reviews the lines live and decides the next surface (D8,
+after `3or.7` has repaired u49 (done 2026-12-10; see the note at the start of §6). After PR 2 the owner reviews the lines live and decides the next surface (D8,
 `7ah`).
 
 ## 1. The owner's questions, answered
@@ -329,6 +329,19 @@ D7, whether to adopt a U52 URL-scheme bundle, is decided in `byk`, not here.
 
 Measured on 2026-12-09 with `final_rule.py` and the game bundle `data/game/u51`, unless another script is
 named.
+
+**Note, 2026-12-10 (`o56`).** The u49 figures below, and the u49 Warmask count in §4, predate the partition-28
+rescan of u49 (`3or.7`). The u48 and u49 URL-contract rows in §6.4 predate `o56`'s re-render of u48-u50. The
+tests now pin:
+- reconciliation (§6.2), u49: 2,733 entries, complete sets per entry 102/2,342/247/42, weapon sets
+  2,086/222/0, Battle Axe/Maul 11;
+- display (§6.3), u49: 463 builds and pages with a line, 541 lines (324/217/0), 35 leader notes, 147 2pc
+  shares suppressed, 71 mythic shares suppressed;
+- URL contract (§6.4): u48 507 (507) committed and rendered locs, with no left-over pages (the 149 + 15 were
+  deleted); u49 523 (523) locs, 505 stored build filenames, 19 tldr names. Both now commit build-finder.html;
+- u49 Warmask heads with an empty item_name: 0.
+
+The tables are left as measured on 2026-12-09.
 
 ### 6.1 Where the numbers come from
 

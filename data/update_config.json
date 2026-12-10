@@ -7,6 +7,7 @@
       "display_name": "Update 48 (Gold Road)",
       "path_prefix": "u48",
       "status": "archived",
+      "ended": "2026-03-09",
       "partition": 27
     },
     "u49": {
@@ -14,6 +15,7 @@
       "display_name": "Update 49",
       "path_prefix": "u49",
       "status": "archived",
+      "ended": "2026-06-08",
       "partition": 28
     },
     "u50": {
@@ -21,6 +23,7 @@
       "display_name": "Update 50",
       "path_prefix": "u50",
       "status": "archived",
+      "ended": "2026-09-28",
       "partition": 29
     },
     "u51": {

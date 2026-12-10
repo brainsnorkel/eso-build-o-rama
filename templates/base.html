@@ -1023,8 +1023,8 @@
             <div class="credits">
                 <p>
                     © 2025 <a href="https://github.com/brainsnorkel" target="_blank" rel="noopener noreferrer">@brainsnorkel<span class="sr-only"> (opens in new tab)</span></a>
-                    {% if archived %}Archived. Last updated{% else %}Updated{% endif %} <span id="generated-timestamp" data-utc="{{ generated_date }}">{{ generated_date }}</span> |
-                    Version {{ app_version|default('1.0.0') }}{% if update_label %} | {{ update_label }}{% endif %} |
+                    {% if update_ended %}Archived. {% if update_label %}{{ update_label }} ended{% else %}Ended{% endif %} <time id="update-ended" datetime="{{ update_ended }}">{{ update_ended_text }}</time>{% else %}{% if archived %}Archived. Last updated{% else %}Updated{% endif %} <span id="generated-timestamp" data-utc="{{ generated_date }}">{{ generated_date }}</span>{% endif %} |
+                    Version {{ app_version|default('1.0.0') }}{% if update_label and not update_ended %} | {{ update_label }}{% endif %} |
                     Source & Issues: <a href="https://github.com/brainsnorkel/eso-build-o-rama/issues" target="_blank" rel="noopener noreferrer">github<span class="sr-only"> (opens in new tab)</span></a> |
                     {% if updates_page_url %}<a href="{{ updates_page_url }}">View other game updates</a> | {% endif %}
                     <a href="https://www.elderscrollsonline.com" target="_blank" rel="noopener noreferrer">The Elder Scrolls Online™<span class="sr-only"> (opens in new tab)</span></a> © ZeniMax Media Inc

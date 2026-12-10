@@ -55,20 +55,20 @@ are quality and tooling.
 Copy `icons/` into `static/icons/` add-or-update only (pixel-aware: the bundle re-encodes every PNG, so byte
 comparison would churn 1,600 identical files). Never delete: the 9 site-authored files are not in any bundle.
 
-**Two icon copies are served, and which one a page loads depends on when it was generated.**
+**Each update serves its own icon copy.**
 
 - Pages generated from this change on reference `static/icons/` relative to their own update directory
   (`/u51/static/icons/`). The generator copies `static/` there on every run and the workflow refreshes it before
   every deploy, so an icon import is live on the next cron run.
 - Pages committed before this change (the `u48`, `u49`, `u50` archives and the u51 pages live then) referenced
-  `../static/icons/`, which resolves to the root copy `output/static/icons/`. Nothing refreshes that copy: it was
+  `../static/icons/`, which resolved to a root copy, `output/static/icons/`. Nothing refreshed that copy: it was
   the October 2025 import plus one manual sync, and on 2026-10-06 it lacked the Stonefist icons (Magma Fist was a
   broken image on live pages). It was synced from `static/icons` in this change.
-- **Since the December 2026 re-render of u48-u50 (`o56`), no committed page references the root copy.** Each
-  archive loads its own `output/uNN/static/icons/`, which `scripts/regenerate_archive.py` copies from `static/`
-  when it re-renders that archive. To give an archived page an icon it lacks, import the icon into
-  `static/icons/` and re-render the archive (`docs/UPDATE_FLIP.md` step 2). `scripts/import_game_assets.py`
-  still touches neither the root copy nor the archives.
+- **Since the December 2026 re-render of u48-u50 (`o56`), every committed page loads its own update's copy**, and
+  the root copy was deleted (`2xu.2`), so `/static/icons/*` returns 404. Each archive loads its own
+  `output/uNN/static/icons/`, which `scripts/regenerate_archive.py` copies from `static/` when it re-renders that
+  archive. To give an archived page an icon it lacks, import the icon into `static/icons/` and re-render the archive
+  (`docs/UPDATE_FLIP.md` step 2). `scripts/import_game_assets.py` does not touch the archives.
 
 `templates/about.html` now credits ESO Log Tail, UESP's EsoExtractData and ESO log data (CC-BY-SA 2.5), carries the
 ZeniMax ownership notice, and keeps the sheumais credit for the original icon collection.
@@ -140,7 +140,8 @@ emits, so the per-page icon check runs instead of silently skipping (`eso-build-
 
 Bundle `esobuild-assets-u51-20261006` (client `eso.live.12.1.5`, databuild of 2026-09-25, UESP fetched 2026-10-06)
 passed every check in section 1 independently of the producer's notes and is imported: icons in `static/icons`
-(219 new, 9 updated) and in the root copy `output/static/icons` (221 new including the Stonefist icons, 9 updated),
+(219 new, 9 updated) and in the root copy `output/static/icons` (221 new including the Stonefist icons, 9 updated;
+that copy was deleted in December 2026, see section 2),
 tables in `data/game/u51/`. All four phases above are implemented on branch `feat/game-asset-bundle`; the first
 cron run after merging regenerates u51 with the new analyzer, and the remaining trials follow over the 14-hour
 cycle.

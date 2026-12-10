@@ -202,9 +202,9 @@ and in `tests.yml`) before any deploy does; at the warning line it reports a
 pytest warning.
 
 What to do at the warning line, before the next update flip: publish less. Each
-update's `static/` and the root `static/` hold icons no page references, and the
-archived `builds.json` files are not fetched by any page; dropping or pruning
-those needs no archive re-render. Changes that rewrite most published files (a
+update's `static/` holds icons no page references, and the archived
+`builds.json` files are not fetched by any page; dropping or pruning those
+needs no archive re-render. Changes that rewrite most published files (a
 re-render of every archive) can be slow to deploy: the one such deploy so far,
 the u48-u50 re-render, took 563 of the 600 seconds deploy-pages allows (its
 maximum). Split such a change

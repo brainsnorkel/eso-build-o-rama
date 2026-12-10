@@ -554,10 +554,12 @@ jobs:
       # Refuse to publish a broken site. The root redirect must point at the
       # active update's index.html, and on a scan run the generated update needs
       # its index, sitemap, builds.json and a file for every sitemap URL. main.py
-      # only logs some failures (root pages, 'No reports found!'), which would
-      # otherwise deploy the committed output/index.html. A failure here leaves
-      # the live site as it was. Standard library only, so it runs in
-      # deploy_only mode too (update_prefix is empty there).
+      # exits 0 after some failures. It only logs a root page that fails to
+      # render, so the committed output/index.html would deploy. When a scan
+      # finds no reports it rebuilds from the saved builds.json, and with none
+      # it writes no update pages. A failure here leaves the live site as it
+      # was. Standard library only, so it runs in deploy_only mode too
+      # (update_prefix is empty there).
       - name: Check the site before deploy
         run: python3 scripts/predeploy_guard.py output --current-prefix "${{ steps.update.outputs.update_prefix }}"
 

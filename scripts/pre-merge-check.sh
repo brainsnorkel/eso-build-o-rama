@@ -23,7 +23,9 @@ if [ $# -gt 0 ] && [[ "$1" != -* ]]; then
 fi
 PYTHON="${PYTHON:-python3}"
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-CURRENT_BRANCH=$(git -C "$REPO_ROOT" branch --show-current)
+# Empty outside a git checkout (for example a git-archive export) instead of
+# stopping 'set -e' there
+CURRENT_BRANCH=$(git -C "$REPO_ROOT" branch --show-current 2>/dev/null || true)
 
 echo ""
 echo "╔════════════════════════════════════════════════════════════════╗"

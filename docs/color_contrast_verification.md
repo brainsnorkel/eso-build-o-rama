@@ -97,8 +97,10 @@ Some colours are decorative and carry no information, so no ratio is required:
 - **Print** uses black on white, and hides the banner and the artwork.
 - **Ability icons** are game images; they carry alt text and have no contrast
   requirement.
-- **Archived updates** (`output/u48` to `u50`) are frozen HTML in the old design,
-  with their own copies of the artwork, and are not covered here.
+- **Archived updates** (`output/u48` to `u50`) were last rendered in December
+  2026 with the current templates, and each carries its own copy of the artwork,
+  so the values here apply to them. A later template change reaches them only
+  when they are re-rendered.
 
 ## Script
 

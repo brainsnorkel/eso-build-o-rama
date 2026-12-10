@@ -599,11 +599,12 @@ STORED_BUILDS = _stored_builds_files()
 # Measured with the research oracle (final_rule.py) on the u51 bundle, 2026-12-09:
 # complete sets per stored entry (0/1/2/3 or more), weapon-family sets by bars
 # (back/front/both), and Battle Axe/Maul main hands of a 2-piece set with no off
-# hand. Rewriting a tracked builds.json moves its pins (3or.7 rewrites u49).
+# hand. Rewriting a tracked builds.json moves its pins (u49's moved with its
+# partition-28 rescan, 3or.7).
 RECONCILIATION = {
     "fixture": dict(per_entry=(3, 16, 2, 0), weapon_back_front_both=(16, 1, 0), axe_maul=0),
     "u48": dict(per_entry=(86, 2480, 301, 58), weapon_back_front_both=(2394, 195, 0), axe_maul=7),
-    "u49": dict(per_entry=(65, 1458, 191, 19), weapon_back_front_both=(1304, 136, 0), axe_maul=21),
+    "u49": dict(per_entry=(102, 2342, 247, 42), weapon_back_front_both=(2086, 222, 0), axe_maul=11),
     "u50": dict(per_entry=(100, 2345, 323, 0), weapon_back_front_both=(2254, 247, 0), axe_maul=10),
 }
 AXE_OR_MAUL = re.compile(r"\b(battle axe|maul)\b", re.IGNORECASE)

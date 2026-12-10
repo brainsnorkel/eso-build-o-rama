@@ -126,7 +126,7 @@
         </p>
         <p>
             {% if update_label %}These pages cover {{ update_label }} only. {% endif %}The 12 reports are the top-ranked runs of the whole update{% if archived %}.
-            While an update is current, one trial is rescanned every hour. {{ update_label or "This update" }} is archived: its trials are no longer rescanned,
+            While an update is current, one trial is rescanned every hour. {{ update_label or "This update" }} {% if update_ended %}ended on <time datetime="{{ update_ended }}">{{ update_ended_text }}</time> and {% endif %}is archived: its trials are no longer rescanned,
             so these pages show its builds as they stood when it was archived.{% else %} so far,
             so some can be weeks old. While an update is current, one trial is rescanned every hour, so each trial is normally refreshed at least once a day.{% endif %}
             {%- if updates_page_url %} Builds from other updates are on the <a href="{{ updates_page_url }}">updates page</a>.{% endif %}

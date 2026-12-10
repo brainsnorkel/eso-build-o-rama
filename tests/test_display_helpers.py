@@ -431,7 +431,7 @@ def test_mythic_filters_tolerate_missing_input(gen_synth):
 
 
 def test_mythic_set_real_bundle(generator, real_game_data):
-    # Huntsman's Warmask pieces in u48/u49 have an empty item_name; set_id still resolves.
+    # Huntsman's Warmask pieces in u48 have an empty item_name; set_id still resolves.
     huntsman_id = next(k for k, v in real_game_data.sets.items() if v.get("name") == "Huntsman's Warmask")
     gear = [GearPiece(slot="head", set_id=int(huntsman_id), set_name="Huntsman's Warmask", item_name="")]
     assert generator._mythic_set(make_player(gear=gear)) == "Huntsman's Warmask"
@@ -968,7 +968,7 @@ def test_helpers_never_raise_on_stored_data(dataset, generator, gen_none):
         assert generator._boss_anchor(build.boss_name) == anchor_tmpl.render(boss_name=build.boss_name)
         assert generator._build_href(build) == href_tmpl.render(build=build)
     if generator.game_data is not None:
-        # Most best players wear a mythic in every update (396/301/384/404 at analysis time).
+        # Most best players wear a mythic in every update (396/388/384/404 at analysis time).
         assert with_mythic > len(builds) // 2
-        # and a complete 2-piece set (453/369/505 of 489/404/545 builds, 6 of the fixture's 8).
+        # and a complete 2-piece set (453/463/505 of 489/505/545 builds, 6 of the fixture's 8).
         assert with_two_piece > len(builds) // 2

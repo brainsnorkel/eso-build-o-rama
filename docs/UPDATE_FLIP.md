@@ -63,12 +63,14 @@ credentials, and never writes the root pages (`output/index.html`,
 The script only renders an update that `data/update_config.json` marks
 `"status": "archived"` and that is not `current_update` (the cron renders that
 one). So make step 3's config edit first, on the same branch: the outgoing
-update archived, `current_update` the new one, and `active_update` still the
-outgoing update for the soft launch:
+update archived with its end date, `current_update` the new one, and
+`active_update` still the outgoing update for the soft launch. The end date is
+`"ended": "YYYY-MM-DD"` on the outgoing update: the Monday the successor update
+launched on PC.
 
 ```bash
 mkdir -p output/u50 && cp /tmp/freeze/output-dev/u50/builds.json output/u50/
-# data/update_config.json: u50 "archived", "current_update": "u51", "active_update": "u50" (step 3)
+# data/update_config.json: u50 "archived" + "ended": "2026-09-28", "current_update": "u51", "active_update": "u50" (step 3)
 python3 scripts/regenerate_archive.py u50 --clean                     # ~30 s, most of it social cards
 python3 scripts/deployment_check.py output/u50                        # must pass
 grep -L 'rel="canonical" href="https://esobuild.com/u50/' output/u50/*.html | wc -l   # must be 0
@@ -81,16 +83,24 @@ git commit -m "feat(u50): freeze Update 50 archive"
 
 `--clean` deletes the update's top-level `*.html` first, so pages its
 `builds.json` no longer produces disappear; `builds.json`, the CSVs, `static/`
-and `cards/` stay. The pages of an archived update say "archived" and show its
-freeze date (the latest `last_updated` in its `builds.json`) instead of the
-render time. The same command re-renders an archive after template changes.
-That changes the archive's pins in the URL contract (`URL_CONTRACT`,
-`tests/test_page_render.py`): a re-rendered u48 or u49 gains
-`build-finder.html`. u48 also needs `--clean`: 164 of its committed pages come
-from earlier renders, and the script rejects their canonicals, which lack
-`/u48/`. `--clean` deletes those 149 build and 15 tldr pages, which are still
-served (though not in its sitemap). Update the pins in the same commit, and
-only once those removals are intended.
+and `cards/` stay. The pages of an archived update say "archived" in the
+header. With `ended` set, the footer and the home page's Top Builds tile read
+"Update 50 ended 28 September 2026" instead of the render time (a calendar
+date: the same day in every time zone), the about page says the update "ended
+on 28 September 2026 and is archived", and the home page drops the per-trial
+scan times. Without `ended`, the pages show the update's freeze date (the latest
+`last_updated` in its `builds.json`) and the per-trial scan times instead, and
+the script logs a warning asking for it. The script refuses an `ended` that is
+not a `YYYY-MM-DD` date (exit 2, nothing written or deleted). The same command
+re-renders an archive after template changes; always pass `--clean`, so pages
+its `builds.json` no longer produces are deleted rather than left stale. A
+re-render can move the archive's test pins (the URL contract, `URL_CONTRACT` in
+`tests/test_page_render.py`, and the others listed at the end of this step);
+update them in the same commit, and only once any page removals are intended.
+The December 2026 re-render of u48-u50 is an example: u48 and u49 gained
+`build-finder.html`, and `--clean` deleted 164 u48 pages (149 build and 15 tldr)
+left over from earlier renders, which no sitemap listed. u49, re-rendered from
+its partition-28 rescan, replaced 217 pages of its old data with 321 new ones.
 
 `.gitignore` excludes `*.json` and `*.csv`, so `builds.json` and the CSV
 downloads must be force-added or the live `/u50/builds.json` goes 404 on the
@@ -109,7 +119,9 @@ to their URLs and data. Before committing, add the prefix to `ARCHIVES`
 then fails on its missing pins: its URL contract (`URL_CONTRACT`,
 `tests/test_page_render.py`), its complete 2-piece set counts (`RECONCILIATION`,
 `tests/test_game_data.py`, which finds archived updates in the config by
-itself) and any other per-archive counts. Take the values from the failures:
+itself) and the other per-archive counts (`TWO_PIECE_PINS`,
+`TWO_PIECE_EXACT_LINES` and `ONE_PLAYER_MYTHIC_SHARES` in
+`tests/test_page_render.py`). Take the values from the failures:
 the failing tests are the reference. The research scripts in the reproduce
 block (§6.8) of `docs/COMPLETE_2PC_SETS_PLAN.md` are an optional cross-check:
 they are not in the repo, and only the owner's machine has them (in the
@@ -123,11 +135,15 @@ the archive and run the suite again before pushing.
 "current_update": "u51",   // what the cron generates
 "active_update": "u50",    // where the root redirect and updates page point
 "updates": {
-  "u50": { ..., "status": "archived", "partition": 29 },
+  "u50": { ..., "status": "archived", "ended": "2026-09-28", "partition": 29 },
   "u51": { "label": "Update 51", "display_name": "Update 51",
            "path_prefix": "u51", "status": "active", "partition": 30 }
 }
 ```
+
+`"ended"` is the Monday the successor update launched on PC, as `YYYY-MM-DD`;
+the archived pages show it as "Update 50 ended 28 September 2026" (step 2).
+Only an archived update's `ended` is used.
 
 Push. The first `u51` run takes the workflow's bootstrap path (no committed
 `output/u51/builds.json` and the live URL returns 404) and seeds an empty

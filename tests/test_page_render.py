@@ -583,7 +583,7 @@ def _trial_page_problems(r: Rendered, filename: str, sections: Dict[str, List[Co
             href = links[0].get("href") or ""
             if not (r.out / href).is_file():
                 problems.append(f"{where}: build link target missing: {href!r}")
-            # Two builds can share a filename (u49, u50): accept either.
+            # Two builds can share a filename (u50): accept either.
             candidates = [b for b in builds if href_of(b) == href]
             if not candidates:
                 problems.append(f"{where}: {href!r} is not a build of this section")
@@ -1088,10 +1088,10 @@ def test_build_finder_lists_the_mythic(rendered):
 # mythic and that only one player used, counted over every stored build, as
 # final_rule.py counts them ("mythic shares suppressed"). A change to
 # output/uNN/builds.json moves them. The test also reads each such build's
-# own page. Three of them, tank builds in u49 and u50, share their page's
-# filename with a DPS build (bead 58f) and are written after it, so the page
-# on disk is theirs; if that order flips, the test names the page it lost.
-ONE_PLAYER_MYTHIC_SHARES = {"fixture": 0, "u48": 59, "u49": 73, "u50": 73}
+# own page. Two of them, tank builds in u50, share their page's filename
+# with a DPS build (bead 58f) and are written after it, so the page on disk
+# is theirs; if that order flips, the test names the page it lost.
+ONE_PLAYER_MYTHIC_SHARES = {"fixture": 0, "u48": 59, "u49": 71, "u50": 73}
 
 
 def _one_player(build: CommonBuild) -> bool:
@@ -1136,9 +1136,9 @@ def test_one_player_builds_show_no_mythic_share(rendered):
 # them: builds with a line, lines, tags (Arena, Monster, 2-piece), leader notes,
 # and shares the one-player rule leaves out. Then on the rendered trial build
 # pages (not tldr-*): pages with an li.set-2pc-item, those items, their notes
-# and the items without a share. Three pages are shared by two builds (bead 58f)
-# and show the one written last, a one-player tank build, so u49's pages lack a
-# 5-player DPS build's line and u50's two 2-player DPS builds' lines. A change
+# and the items without a share. Two u50 pages are shared by two builds (bead 58f)
+# and show the one written last, a one-player tank build, so u50's pages lack two
+# 2-player DPS builds' lines. A change
 # to output/uNN/builds.json or a new game bundle moves the pins (§6.7). A newly
 # frozen archive needs an entry here and in TWO_PIECE_EXACT_LINES ({} will do
 # there); the failure prints the measured values.
@@ -1147,8 +1147,8 @@ TWO_PIECE_PINS = {
                     pages=6, items=7, page_notes=0, page_suppressed=0),
     "u48": dict(builds=453, lines=541, tags=(347, 194, 0), notes=39, suppressed=99,
                 pages=453, items=541, page_notes=39, page_suppressed=99),
-    "u49": dict(builds=369, lines=432, tags=(256, 176, 0), notes=18, suppressed=143,
-                pages=368, items=431, page_notes=18, page_suppressed=143),
+    "u49": dict(builds=463, lines=541, tags=(324, 217, 0), notes=35, suppressed=147,
+                pages=463, items=541, page_notes=35, page_suppressed=147),
     "u50": dict(builds=505, lines=626, tags=(431, 195, 0), notes=22, suppressed=175,
                 pages=503, items=624, page_notes=22, page_suppressed=175),
 }
@@ -1297,8 +1297,10 @@ FIXTURE_PAGES = {
 # 2-piece lines pinned word for word, as a sighted reader sees them (§4.5, §6.3).
 # Oaxiltso: Nazaray and Ozezan the Inferno tie at 3 and the first name is shown.
 # Ozara: the model also wore Merciless Charge in another entry and is not one of
-# the 4. The Mage and Overfiend Kazpian: the shown count takes the leader's
-# wearers in any entry, group or role (7 and 10; the earlier rule showed 6 and 9).
+# the 4. The Mage: the shown count takes the leader's wearers in any entry, group
+# or role (7; the earlier rule showed 6). Overfiend Kazpian (u49, partition-28
+# rescan): 11 of its 19 players wear Merciless Charge, so Crushing Wall (7) is no
+# leader and no note is shown.
 TWO_PIECE_EXACT_LINES = {
     "fixture": {name: want["two_piece"] for name, want in FIXTURE_PAGES.items()},
     "u48": {
@@ -1311,7 +1313,7 @@ TWO_PIECE_EXACT_LINES = {
     },
     "u49": {
         "ossein-cage-overfiend-kazpian-ass-dawn-herald-perfected-slivers-of-the-null-arca-tide-born-wildstalker.html":
-            ["Merciless Charge Arena worn by 6 of 16 · 10 wear Crushing Wall"],
+            ["Merciless Charge Arena worn by 11 of 19"],
     },
     "u50": {
         "ossein-cage-jynorah-and-skorkhif-herald-soldier-x-perfected-slivers-of-the-null-arca-spattering-disjunction.html":
@@ -2387,15 +2389,17 @@ def test_json_ld_keeps_hostile_names_inside_its_script(fixture_render, tmp_path)
 
 LOC_RE = re.compile(r"<loc>(.*?)</loc>")
 # Per archive: committed and rendered sitemap <loc>s (all, distinct); the rendered
-# locs the committed sitemap lacks (u48 and u49 were frozen before the Build Finder
-# existed and commit no build-finder.html); distinct page names of the stored builds
-# and of the tldr-* pages, all committed; committed build and tldr pages the render
-# does not produce (u48 keeps pages of earlier renders, which its sitemap omits).
+# locs the committed sitemap lacks (none since the archives were re-rendered: u48
+# and u49 gained build-finder.html); distinct page names of the stored builds and
+# of the tldr-* pages, all committed; committed build and tldr pages the render
+# does not produce (the u48 re-render dropped the 149 build and 15 tldr pages of
+# earlier renders, which its sitemap omitted). u50's two duplicate locs are the
+# shared filenames of bead 58f.
 URL_CONTRACT = {
-    "u48": dict(committed_locs=(506, 506), rendered_locs=(507, 507), rendered_only={"build-finder.html"},
-                build_pages=489, tldr_pages=20, not_rendered=(149, 15)),
-    "u49": dict(committed_locs=(421, 420), rendered_locs=(422, 421), rendered_only={"build-finder.html"},
-                build_pages=403, tldr_pages=18, not_rendered=(0, 0)),
+    "u48": dict(committed_locs=(507, 507), rendered_locs=(507, 507), rendered_only=set(),
+                build_pages=489, tldr_pages=20, not_rendered=(0, 0)),
+    "u49": dict(committed_locs=(523, 523), rendered_locs=(523, 523), rendered_only=set(),
+                build_pages=505, tldr_pages=19, not_rendered=(0, 0)),
     "u50": dict(committed_locs=(563, 561), rendered_locs=(563, 561), rendered_only=set(),
                 build_pages=543, tldr_pages=19, not_rendered=(0, 0)),
 }

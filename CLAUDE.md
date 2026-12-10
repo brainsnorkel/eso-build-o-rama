@@ -214,7 +214,7 @@ There is no response cache (removed in Oct 2025, see `docs/CACHE_REMOVAL.md`): e
 - Game tables imported from the ESO Log Tail asset bundle; see `docs/GAME_ASSET_BUNDLE.md`
 - Import with `python scripts/import_game_assets.py <release-tag>`; the repo ignores `*.json`, so new tables need `git add -f`
 - Icons live in `static/icons/` and are imported add-or-update only; never delete the site-authored `gp_class_*`, `abilityframe64_up`, `ridingskill_ready`
-- Build pages load `static/icons/` from their own update directory (refreshed every run). Pages committed before 2026-10-06 load the root copy `output/static/icons/`, which only changes when synced by hand
+- Build pages load `static/icons/` from their own update directory. The current update's copy is refreshed every run; an archive's copy changes only when `scripts/regenerate_archive.py` re-renders it (u48-u50: December 2026). No committed page loads the root copy `output/static/icons/` any more
 
 **.github/workflows/generate-builds.yml**:
 - Staggered schedule: one trial per hour, trial index = UTC hour % 14
@@ -344,7 +344,7 @@ CDN caching on esobuild.com has 10-minute TTL (max-age=600). To see changes imme
 - Hard refresh browser (Cmd/Ctrl + Shift + R)
 - Wait 10 minutes for CDN cache expiration
 - Check deployment completed successfully in GitHub Actions
-- Archived update pages (`output/uNN/`) never pick up template changes; see "Archived Updates Are Frozen"
+- Archived update pages (`output/uNN/`) pick up template changes only when re-rendered with `scripts/regenerate_archive.py`; see "Archived Updates Are Frozen"
 
 ### Mundus Showing Unknown
 
@@ -383,7 +383,7 @@ Each rendered build page has a title of its own. `PageGenerator._get_page_title`
 - The sets come last because search results and link previews often show only the first 60-70 characters.
 - A page's filename is normally built from the same skill lines and sets within one trial and boss, so different page files get different titles. `tests/test_page_titles.py` checks that no two build pages in renders of the fixture or u48-u50 share a title.
 - `<title>` adds " | ESO Build Guide", og:title adds " | ESO Build", and twitter:title uses the bare title.
-- The committed pages of frozen archives (u48-u50) keep their old, often shared titles until they are re-frozen (see "Archived Updates Are Frozen"). u48 pages that its builds.json no longer produces keep them even then, unless `scripts/regenerate_archive.py --clean` removes them.
+- The archives u48-u50 were re-rendered with these titles in December 2026, and `tests/test_archives.py` holds every committed archive to unique titles. An archive keeps the titles of its last render (see "Archived Updates Are Frozen").
 
 ### Structured Data
 
@@ -423,7 +423,7 @@ Design system, tokens and components: `docs/visual_design.md`. Accessibility rul
 
 - `templates/base.html` holds the design tokens and all shared CSS in one inline `<style>`. Page-only rules go in each template's `{% block page_styles %}`.
 - `templates/_macros.html` holds the shared markup: `role_icon`, `breadcrumb`, `build_name`, `padded_line`, `set_list`, `mythic`, `two_piece_set`, `player_cell`, `frequency` and `ext_link`. Import it with `{% import "_macros.html" as m %}`.
-- `router.html` and `updates_directory.html` are standalone and carry their own copy of the tokens.
+- `router.html`, `updates_directory.html` and `404.html` are standalone and carry their own copy of the tokens.
 
 ### Display Helpers
 
@@ -449,7 +449,7 @@ Templates use these helpers instead of formatting raw data themselves:
 
 ### Archived Updates Are Frozen
 
-`output/u48` to `u50` (and any other archived update) are committed HTML from the day each update was frozen. Template changes affect only the update the cron regenerates (`current_update`) and offline renders; archived pages keep their old design until someone re-freezes them on purpose (`--regenerate-only`, see `docs/UPDATE_FLIP.md`). Never edit `output/` by hand.
+`output/u48` to `u50` (and any other archived update) are committed HTML from their last render by `scripts/regenerate_archive.py` (u48-u50: December 2026). Template changes affect only the update the cron regenerates (`current_update`) and offline renders; archived pages keep the design of their last render until someone re-renders them on purpose (`scripts/regenerate_archive.py <prefix> --clean`, see `docs/UPDATE_FLIP.md` step 2). Never edit `output/` by hand.
 
 ### ESO-Hub Tooltips
 

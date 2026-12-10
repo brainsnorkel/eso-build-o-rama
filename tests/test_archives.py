@@ -14,11 +14,11 @@ scripts/regenerate_archive.py and the archived mode of the pages (o56).
   no development markers, every linked CSV and social card exists, archived
   wording and the update's end date (a calendar date with no time zone
   conversion, rendered in a zone west of UTC; no per-trial scan times and the
-  label once in the footer), which the script logs. A label-less archive
-  reads "Ended <date>".
+  label once in the footer; the about page says "ended on <date> and is
+  archived"), which the script logs. A label-less archive reads "Ended <date>".
 - Without an end date in the config the pages fall back to the freeze date
-  (the latest last_updated) and per-trial scan times exactly as before, and
-  the script warns; a malformed end date is refused by the script and
+  (the latest last_updated) and per-trial scan times exactly as before, the
+  about page says only "is archived", and the script warns; a malformed end date is refused by the script and
   ignored by the generator. The repo's end dates are pinned Mondays.
 - Every reader of data/update_config.json (main.py, page_generator,
   regenerate_archive, predeploy_guard, deployment_check, game_data and the
@@ -30,9 +30,14 @@ scripts/regenerate_archive.py and the archived mode of the pages (o56).
   archived wording or end date, and main.py still writes the root pages and
   prunes cards.
 
+- The committed pages of every archived update in the config: each page's
+  canonical and og:url are https://esobuild.com/<prefix>/<file>, its JSON-LD
+  parses and has no HTML entities, sitemap.xml lists exactly the committed
+  pages but the Top Builds build pages (tldr-<build>.html, which the
+  generator leaves out of every sitemap), and no two pages share a <title>.
+
 Nothing under output/ is written: the committed u50 builds.json is read and
-copied to tmp, and every render goes to a tmp directory. The committed archive
-pages are not checked here.
+copied to tmp, and every render goes to a tmp directory.
 """
 
 import asyncio
@@ -415,7 +420,7 @@ def test_archived_wording(archive_run):
         assert "Last updated" not in text, page.name
     about = _soup(update / "about.html").get_text(" ", strip=True)
     assert "so far" not in about
-    assert "Update 50 is archived" in about
+    assert f"Update 50 ended on {U50_ENDED_TEXT} and is archived: its trials are no longer rescanned" in about
     assert '"what was meta in Update 50?"' in about
     assert "up-to-date" not in about and "right now" not in about
     home = _soup(update / "index.html")
@@ -465,6 +470,11 @@ def test_end_date_is_shown_as_a_calendar_date(archive_run):
     assert [t.get_text() for t in home.select(".tile-time")] == [tile.get_text()]
     for link in home.select("a.tile"):
         assert "-time" not in link.get("aria-describedby", "").replace("tile-top-time", ""), link
+    # The about page says when the update ended, as the same calendar date.
+    about = _soup(update / "about.html").find("main") or _soup(update / "about.html")
+    times = [t for t in about.find_all("time") if t.find_parent("footer") is None]
+    assert [(t["datetime"], t.get_text()) for t in times] == [(U50_ENDED, U50_ENDED_TEXT)], times
+    assert _text(times[0].parent).count(f"Update 50 ended on {U50_ENDED_TEXT} and is archived") == 1
 
 
 def test_script_logs_the_end_date(archive_run):
@@ -543,6 +553,9 @@ def test_without_an_end_date_the_freeze_date_is_shown(small_archive, monkeypatch
     rockgrove = home.find("a", href=PageGenerator.trial_page_filename("Rockgrove"))
     time_id = rockgrove.find(class_="tile-time")["id"]
     assert rockgrove["aria-describedby"].split()[0] == time_id
+    about = _soup(update / "about.html").get_text(" ", strip=True)
+    assert "Update 50 is archived: its trials are no longer rescanned" in about
+    assert "ended on" not in about
     assert f"freeze date {frozen}" in caplog.text and "update ended" not in caplog.text
     warnings = [r.getMessage() for r in caplog.records
                 if r.name == "regenerate_archive" and r.levelno == logging.WARNING]
@@ -725,6 +738,7 @@ def test_current_update_has_no_archived_wording(current_run):
     assert scanned and len(home.select("a.tile .tile-time .trial-timestamp")) == scanned + 1
     about = _soup(update / "about.html").get_text(" ", strip=True)
     assert "whole update so far" in about
+    assert "ended on" not in about and "is archived" not in about
     assert 'an up-to-date report' in about and '"what is meta right now?"' in about
     home = _soup(update / "index.html")
     assert home.find("meta", attrs={"name": "description"})["content"].endswith("builds updated daily.")
@@ -836,3 +850,151 @@ def test_workflow_inline_python_tolerates_the_end_date():
         outputs.append(proc.stdout.strip())
     assert config["current_update"] in outputs and "u49" in outputs, outputs
 
+
+
+# --- the committed archives ------------------------------------------------------
+#
+# The pages committed under output/<prefix>/ for every update the config marks
+# archived (in a checkout, the files on disk are the committed ones). Each
+# check is a function of (update directory, prefix) that returns its problems,
+# so it can be pointed at another tree, e.g. an export of an older commit.
+
+JSON_LD = re.compile(r'<script[^>]*type="application/ld\+json"[^>]*>(.*?)</script>', re.S)
+HTML_ENTITY = re.compile(r"&(?:#[0-9]+|#[xX][0-9a-fA-F]+|[A-Za-z][A-Za-z0-9]*);")
+HEAD_END = re.compile(r"</head\s*>", re.I)
+
+
+def _archived_prefixes(config: Path = CONFIG) -> list:
+    updates = json.loads(config.read_text(encoding="utf-8")).get("updates", {})
+    return sorted(info.get("path_prefix") or key for key, info in updates.items()
+                  if info.get("status") == "archived")
+
+
+ARCHIVED = _archived_prefixes()
+
+_HEADS = {}
+
+
+def _committed_heads(update_dir: Path) -> dict:
+    """{page name: (canonical hrefs, og:url contents, titles, JSON-LD block texts)}
+    for every top-level .html file (regular files only) in update_dir, read once."""
+    key = str(update_dir)
+    if key not in _HEADS:
+        heads = {}
+        for page in _pages(update_dir):
+            text = page.read_text(encoding="utf-8")
+            end = HEAD_END.search(text)
+            head = BeautifulSoup(text[:end.end()] if end else text, "html.parser")
+            heads[page.name] = (
+                [t.get("href") for t in head.find_all("link", rel="canonical")],
+                [t.get("content") for t in head.find_all("meta", attrs={"property": "og:url"})],
+                [" ".join(t.get_text().split()) for t in head.find_all("title")],
+                JSON_LD.findall(text),
+            )
+        _HEADS[key] = heads
+    return _HEADS[key]
+
+
+def _url_problems(update_dir: Path, prefix: str) -> list:
+    """Every page's canonical is SITE/<prefix>/<file>, and its og:url the same."""
+    heads = _committed_heads(update_dir)
+    if not heads:
+        return [f"no pages in {update_dir}"]
+    problems = []
+    for name, (canonicals, og_urls, _titles, _blocks) in sorted(heads.items()):
+        want = f"{SITE}/{prefix}/{name}"
+        if canonicals != [want]:
+            problems.append(f"{name}: canonical {canonicals}, want [{want!r}]")
+        if og_urls != [want]:
+            problems.append(f"{name}: og:url {og_urls}, want [{want!r}]")
+    return problems
+
+
+def _strings(value):
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, dict):
+        for item in value.values():
+            yield from _strings(item)
+    elif isinstance(value, list):
+        for item in value:
+            yield from _strings(item)
+
+
+def _json_ld_problems(update_dir: Path, prefix: str) -> list:
+    """Every page has JSON-LD; every block parses as JSON and has no HTML entity
+    (&#39;, &amp;, ...) in its source or in any of its strings."""
+    problems = []
+    for name, (_canonicals, _og_urls, _titles, blocks) in sorted(_committed_heads(update_dir).items()):
+        if not blocks:
+            problems.append(f"{name}: no JSON-LD")
+        for n, block in enumerate(blocks, 1):
+            try:
+                data = json.loads(block)
+            except ValueError as e:
+                problems.append(f"{name}: JSON-LD block {n} is not JSON: {e}")
+                continue
+            entities = set(HTML_ENTITY.findall(block))
+            for text in _strings(data):
+                entities.update(HTML_ENTITY.findall(text))
+            if entities:
+                problems.append(f"{name}: JSON-LD block {n} has HTML entities {sorted(entities)}")
+    return problems
+
+
+def _not_in_sitemap(names) -> set:
+    """The pages the generator leaves out of sitemap.xml (generate_sitemap lists
+    home, about, Top Builds, the Build Finder, the trial pages and the stored
+    builds' pages): the Top Builds build pages, tldr-<build>.html."""
+    return {name for name in names if name.startswith("tldr-") and name != PageGenerator.TOP_BUILDS_FILE}
+
+
+def _sitemap_problems(update_dir: Path, prefix: str) -> list:
+    """sitemap.xml's <loc>s are SITE/<prefix>/<file> URLs of exactly the committed
+    pages, apart from _not_in_sitemap."""
+    base = f"{SITE}/{prefix}/"
+    pages = set(_committed_heads(update_dir))
+    locs = [html.unescape(loc) for loc in
+            re.findall(r"<loc>([^<]*)</loc>", (update_dir / "sitemap.xml").read_text(encoding="utf-8"))]
+    problems = [f"sitemap.xml lists {loc}, which is not a page under {base}"
+                for loc in locs if not loc.startswith(base) or "/" in loc[len(base):]]
+    listed = {loc[len(base):] for loc in locs if loc.startswith(base)}
+    want = pages - _not_in_sitemap(pages)
+    problems += [f"sitemap.xml lists {name}, which is not committed" for name in sorted(listed - pages)]
+    problems += [f"sitemap.xml omits {name}" for name in sorted(want - listed)]
+    problems += [f"sitemap.xml lists {name}, a Top Builds build page" for name in sorted(listed & _not_in_sitemap(pages))]
+    return problems
+
+
+def _title_problems(update_dir: Path, prefix: str) -> list:
+    """Every page has one <title>, and no two pages of the archive share one."""
+    by_title, problems = {}, []
+    for name, (_canonicals, _og_urls, titles, _blocks) in sorted(_committed_heads(update_dir).items()):
+        if len(titles) != 1 or not titles[0]:
+            problems.append(f"{name}: titles {titles}")
+            continue
+        by_title.setdefault(titles[0], []).append(name)
+    problems += [f"title {title!r} on {len(names)} pages: {names[:3]}"
+                 for title, names in sorted(by_title.items()) if len(names) > 1]
+    return problems
+
+
+COMMITTED_ARCHIVE_CHECKS = {
+    "canonical_and_og_url": _url_problems,
+    "json_ld": _json_ld_problems,
+    "sitemap": _sitemap_problems,
+    "unique_titles": _title_problems,
+}
+
+
+def test_the_config_archives_the_committed_updates():
+    assert {"u48", "u49", "u50"} <= set(ARCHIVED), ARCHIVED
+    for prefix in ARCHIVED:
+        assert (ROOT / "output" / prefix / "sitemap.xml").is_file(), prefix
+
+
+@pytest.mark.parametrize("check", sorted(COMMITTED_ARCHIVE_CHECKS))
+@pytest.mark.parametrize("prefix", ARCHIVED)
+def test_committed_archive(prefix, check):
+    problems = COMMITTED_ARCHIVE_CHECKS[check](ROOT / "output" / prefix, prefix)
+    assert not problems, f"{len(problems)} problems:\n" + "\n".join(problems[:20])

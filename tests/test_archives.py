@@ -69,7 +69,7 @@ PREFIX = "u50"
 SITE = "https://esobuild.com"
 KEEP_TRIALS = ("Kyne's Aegis", "Rockgrove")   # an apostrophe trial; both count for Top Builds
 BUILDS_PER_TRIAL = 4
-ROOT_PAGES = ("index.html", "updates.html", "sitemap-index.xml", "robots.txt")
+ROOT_PAGES = ("index.html", "updates.html", "sitemap-index.xml", "robots.txt", "404.html")
 CONFIG = ROOT / "data" / "update_config.json"
 WORKFLOW = ROOT / ".github" / "workflows" / "generate-builds.yml"
 # u50's end date in data/update_config.json (the day Update 51 launched), and how

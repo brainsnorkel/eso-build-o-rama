@@ -16,6 +16,9 @@ Fails (exit 1) when:
 
 Warns (a GitHub annotation, exit 0) when that update's pages lack a social card
 file. Cards are cosmetic, and failing on them would hold back every hourly update.
+Also warns when output/404.html is missing: main.py writes it and it is never
+committed, so a deploy_only run publishes without it and missing pages get
+GitHub's default 404 until the next scan run deploys.
 
 usage: predeploy_guard.py OUTPUT_DIR [--config data/update_config.json] [--current-prefix u51]
 """
@@ -76,6 +79,14 @@ def check_root_redirect(g: Guard, out: Path, config: dict) -> None:
         g.fail(f"the active update's page output/{want} is missing")
     else:
         g.ok(f"output/{want} exists")
+
+
+def check_not_found_page(g: Guard, out: Path) -> None:
+    if (out / "404.html").is_file():
+        g.ok("output/404.html exists")
+    else:
+        g.warn("output/404.html is missing (never committed; deploy_only runs lack it): missing pages "
+               "get GitHub's default 404 until the next scan run deploys")
 
 
 def update_file(update: Path, prefix: str, url: str):
@@ -158,6 +169,7 @@ def main(argv=None) -> int:
         config = None
     if config is not None:
         check_root_redirect(g, out, config)
+    check_not_found_page(g, out)
     if args.current_prefix:
         check_current_update(g, out, args.current_prefix)
 

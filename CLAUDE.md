@@ -435,7 +435,7 @@ Templates use these helpers instead of formatting raw data themselves:
   - `frequency(build)`: `{entries, players, reports}` for a table's Frequency cell.
   - `slot_label`: `ring1` → `Ring 1`.
   - `boss_anchor`: the boss card id on the trial page.
-  - `build_href`: the build page filename. For a Top Builds (aggregated) build it is the build's page for one trial and boss, where its top player was found (`aggregate_builds_across_trials` copies that build's `trial_name` and `boss_name`), while the row counts every trial and boss. So on Top Builds the row's Build link names that trial and boss (two `.cell-sub` lines, and "View build page for <trial>, <boss>: …" as its label), and the build name is plain text, not a link.
+  - `build_href`: the build page filename. For a Top Builds (aggregated) build it is the build's page for one trial and boss, where its top player was found (`aggregate_builds_across_trials` copies that build's `trial_name` and `boss_name`), while the row counts every trial and boss. So on Top Builds the row's Build link names that trial and boss (two `.cell-sub` lines, and "Build, <trial>, <boss>: …" as its label, which starts with the visible words for WCAG 2.5.3), and the build name is plain text, not a link.
 - **Models** (`models.py`):
   - `PlayerBuild.display_handle()`: `''` for anonymous `nil` players.
   - `CommonBuild.get_display_parts()`: (name, is_base, is_padded) tuples.
@@ -464,7 +464,7 @@ Mundus links (`/en/mundus-stones/<slug>`) match none of the script's patterns, s
 Desktop styles are the default. The `min-width: 1024px` queries are for artwork, the build facts grid and the Top Builds Links column.
 - **≥1024px**: `.art-right` heroes (trial, About) show the art as a right-hand panel, and all their children are held to the text column. Narrower screens show the art as a band above the content. Build facts sit in 4 columns.
 - **769–1023px**: `th`/`td` padding drops to 8px 10px; build facts sit in 2 columns.
-- **≥769px**: trial tables use `table-layout: fixed` with colgroup widths so columns line up across sections. The Links column is 7rem; on Top Builds it is 9rem from 1024px, for the Build link's trial and boss lines.
+- **≥769px**: trial tables use `table-layout: fixed` with colgroup widths so columns line up across sections. The Links column is 7rem; on Top Builds it is `max(7rem, 144px)` from 1024px: 144px (9rem at the default text size) for the Build link's trial and boss lines, and 7rem, as on trial pages, once larger text makes 7rem the wider, so at 200% text the other columns keep their room.
 - **≤768px**:
   - Tables become one card per row. The `td::before` label comes from `data-label`, so every `td` needs one.
   - Ability tiles use 3 columns (2 at ≤360px).

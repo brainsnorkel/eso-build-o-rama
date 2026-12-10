@@ -352,6 +352,12 @@ def _spoken(tag) -> str:
     return " ".join(tag.get_text().split())
 
 
+def _words(text: str) -> str:
+    """The words of a text, for WCAG 2.5.3 (label in name): case, punctuation
+    and symbols ("›", "-", "'", "/") ignored, whitespace collapsed."""
+    return " ".join(re.sub(r"[^\w\s]", "", text).lower().split())
+
+
 def _raw_parts(tag) -> List[tuple]:
     """The tag's direct children as (part, text), text exactly as written: part
     is "text" for a text node, else the element's class, "aria-hidden" for an
@@ -495,13 +501,15 @@ def _row_problems(r: Rendered, row, build: CommonBuild, where: str) -> List[str]
     # Build link: "Build", labelled with the build's name and sets. A Top Builds
     # row opens the build's page for one trial and boss, where its top player
     # was found, so its link names them: two muted lines inside the link,
-    # "<trial>&nbsp;›" (no line starts with "›") and "<boss>", and "for <trial>,
-    # <boss>" in its label (bead 1mp). test_top_builds_page checks them against
-    # the page the link opens. Trial page rows read "Build" alone, as before.
+    # "<trial>&nbsp;›" (the no-break space keeps "›" with the trial) and
+    # "<boss>", and a label that starts with those words, "Build, <trial>,
+    # <boss>: …" (bead 1mp). test_top_builds_page checks them against the page
+    # the link opens. Trial page rows read "Build" alone, as before. Every label
+    # contains the link's visible words in order (WCAG 2.5.3, label in name).
     sets = build.get_sorted_sets()
     named = build.get_display_name(abbreviated=True) + (f", {' + '.join(sets)}" if sets else "")
     if build.is_aggregated:
-        want = f"View build page for {build.trial_name}, {build.boss_name}: {named}"
+        want = f"Build, {build.trial_name}, {build.boss_name}: {named}"
         want_parts = [("text", "Build "), ("cell-sub", f"{build.trial_name}\xa0›"), ("text", " "),
                       ("cell-sub", build.boss_name)]
     else:
@@ -511,6 +519,9 @@ def _row_problems(r: Rendered, row, build: CommonBuild, where: str) -> List[str]
     label = link.get("aria-label")
     if label != want:
         problems.append(f"{where}: Build link label {label!r} != {want!r}")
+    if f" {_words(_text(link, visible=True))} " not in f" {_words(label or '')} ":
+        problems.append(f"{where}: Build link label {label!r} does not contain its visible text "
+                        f"{_text(link, visible=True)!r} (WCAG 2.5.3)")
     if _raw_parts(link) != want_parts:
         problems.append(f"{where}: Build link reads {_raw_parts(link)}, not {want_parts}")
 
@@ -854,7 +865,7 @@ def _opened_page_problems(r: Rendered, row, href: str, build: CommonBuild, where
     shown = [_text(line) for line in link.select(":scope > span.cell-sub")]
     if shown != [f"{trial} ›", boss]:
         problems.append(f"{where}: Build link names {shown}; {href} is {trial} › {boss}")
-    if not (link.get("aria-label") or "").startswith(f"View build page for {trial}, {boss}: "):
+    if not (link.get("aria-label") or "").startswith(f"Build, {trial}, {boss}: "):
         problems.append(f"{where}: Build link label {link.get('aria-label')!r} does not name {trial}, {boss}")
 
     def who(scope, metric):
@@ -927,23 +938,41 @@ def test_top_builds_page(rendered):
 
 
 # The links of the fixture's Top Builds rows, word for word: href (the page it
-# opens, unchanged), visible text and label. An apostrophe trial and a '/' boss.
+# opens, unchanged), visible text (sr-only text left out) and label, which
+# starts with the visible words. An apostrophe trial and a '/' boss.
 FIXTURE_TOP_BUILDS_LINKS = [
     ("kynes-aegis-lord-falgravn-ass-shadow-siphon-perfected-slivers-of-the-null-arca-savage-werewolf.html",
      "Build Kyne's Aegis › Lord Falgravn",
-     "View build page for Kyne's Aegis, Lord Falgravn: Assassination / Shadow / Siphoning, "
+     "Build, Kyne's Aegis, Lord Falgravn: Assassination / Shadow / Siphoning, "
      "Perfected Slivers of the Null Arca + Savage Werewolf"),
     ("lucent-citadel-zilyesset---count-ryelaz-ardent-draconic-earthen-roar-of-alkosh-zens-redress.html",
      "Build Lucent Citadel › Zilyesset / Count Ryelaz",
-     "View build page for Lucent Citadel, Zilyesset / Count Ryelaz: Ardent / Draconic / Earthen, "
+     "Build, Lucent Citadel, Zilyesset / Count Ryelaz: Ardent / Draconic / Earthen, "
      "Roar of Alkosh + Z'en's Redress"),
 ]
 
 
 def test_fixture_top_builds_links(fixture_render):
     soup = fixture_render.soup("tldr-top-builds.html")
-    shown = [(a.get("href"), _text(a), a.get("aria-label")) for a in soup.select("a.trial-build-link")]
+    shown = [(a.get("href"), _text(a, visible=True), a.get("aria-label")) for a in soup.select("a.trial-build-link")]
     assert shown == FIXTURE_TOP_BUILDS_LINKS
+
+
+def test_top_builds_link_label_escapes_names(fixture_render, tmp_path):
+    """Trial and boss names reach the Top Builds Build link from builds.json
+    (boss names from ESO Logs). Escaped once, a name with ", <, & or ' reads
+    back exactly, in the label and on the two lines, and adds no markup."""
+    build = copy.copy(fixture_render.aggregated["dps"][0])
+    build.trial_name, build.boss_name = f"Trial {HOSTILE}", f"Boss {HOSTILE}"
+    page = Path(_gen(tmp_path / "u51", write_cards=False).generate_tldr_summary_page({"dps": [build]}))
+    links = BeautifulSoup(page.read_text(encoding="utf-8"), "html.parser").select("a.trial-build-link")
+    assert len(links) == 1
+    sets = " + ".join(build.get_sorted_sets())
+    assert links[0].get("aria-label") == \
+        f"Build, Trial {HOSTILE}, Boss {HOSTILE}: {build.get_display_name(abbreviated=True)}, {sets}"
+    assert _raw_parts(links[0]) == [("text", "Build "), ("cell-sub", f"Trial {HOSTILE}\xa0›"), ("text", " "),
+                                    ("cell-sub", f"Boss {HOSTILE}")]
+    assert [tag.name for tag in links[0].find_all(True)] == ["span", "span"]
 
 
 # Rules the Top Builds rows' Build link label needs (bead 1mp), written on that
@@ -952,7 +981,16 @@ TOP_BUILDS_ONLY_CSS = [
     re.compile(r"\.trial-table span\.build-name\s*\{\s*color:\s*var\(--text-heading\);\s*\}"),
     re.compile(r"\.trial-links \.cell-sub\s*\{\s*white-space:\s*normal;\s*\}"),
 ]
-LINKS_COLUMN = re.compile(r"\.trial-table \.c-links\s*\{\s*width:\s*([\d.]+rem);\s*\}")
+LINKS_COLUMN = re.compile(r"\.trial-table \.c-links\s*\{\s*width:\s*([^;{}]+);\s*\}")
+# From 1024px the Top Builds Links column: 144px, 9rem at the default text
+# size; with large text it grows only once 7rem is wider.
+TOP_BUILDS_LINKS_WIDTH = "max(7rem, 144px)"
+# A rule (selector, declarations; inside @media blocks too) that would hide the
+# Build link's trial and boss lines, or the link, from sight.
+CSS_RULE = re.compile(r"([^{}]+)\{([^{}]*)\}")
+LINKS_CELL_SELECTOR = re.compile(r"cell-sub|trial-build-link|trial-links|data-label=\"Links\"")
+HIDING = re.compile(r"display:\s*none|visibility:\s*(?:hidden|collapse)|(?<![\w-])clip(?:-path)?\s*:"
+                    r"|font-size:\s*0(?![.\d])|opacity:\s*0(?:\.0*)?\s*(?:;|!|$)")
 
 
 def _links_column(css: str) -> Dict[str, List[str]]:
@@ -965,13 +1003,19 @@ def _links_column(css: str) -> Dict[str, List[str]]:
 def test_only_top_builds_gets_the_link_label_rules(rendered):
     """On Top Builds the build name is plain text in the heading colour, the
     Build link's trial and boss lines may wrap, and from 1024px the Links
-    column is 9rem (7rem below, as on every trial page), room for "Trial ›"
-    and most boss names on a line each. Trial pages get none of these rules."""
+    column is 144px (9rem at the default text size; 7rem below 1024px, as on
+    every trial page), room for "Trial ›" and most boss names on a line each.
+    With large text it grows only once 7rem is wider, so the other columns
+    keep their room. No rule hides the lines, on any screen. Trial pages get
+    none of these rules."""
     r = rendered
     css = _page_css(r.out / "tldr-top-builds.html")
     assert [len(rule.findall(css)) for rule in TOP_BUILDS_ONLY_CSS] == [1] * len(TOP_BUILDS_ONLY_CSS)
-    assert _links_column(css) == {"all": ["7rem", "9rem"], "(min-width: 769px)": ["7rem"],
-                                  "(min-width: 1024px)": ["9rem"]}
+    assert _links_column(css) == {"all": ["7rem", TOP_BUILDS_LINKS_WIDTH], "(min-width: 769px)": ["7rem"],
+                                  "(min-width: 1024px)": [TOP_BUILDS_LINKS_WIDTH]}
+    hiding = [f"{' '.join(sel.split())} {{{' '.join(decls.split())}}}" for sel, decls in CSS_RULE.findall(css)
+              if LINKS_CELL_SELECTOR.search(sel) and HIDING.search(decls)]
+    assert not hiding, f"rules that hide the Build link's trial and boss lines: {hiding}"
     problems = []
     for trial in sorted({_trial_file(b.trial_name) for b in r.builds}):
         css = _page_css(r.out / trial)

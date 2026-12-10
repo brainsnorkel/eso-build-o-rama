@@ -199,7 +199,8 @@ title. Contrast ratios for every pair are in `color_contrast_verification.md`.
   - Top Builds rows count a build over every trial and boss, but "Build" opens
     the build's page for one trial and boss, where its top player was found. So
     the link names them under "Build" on two muted lines (`.cell-sub`):
-    "Rockgrove ›" (a no-break space keeps "›" with the trial) and
+    "Rockgrove ›" (a no-break space keeps "›" with the trial, unless "Trial ›"
+    alone is wider than the line, as with 200% text on the narrowest phones) and
     "Basks-In-Snakes". A line wraps only when a name is wider than the column.
     The build name is plain text in the heading colour, not a second link to
     that page.
@@ -255,9 +256,9 @@ Desktop is the default. The `min-width: 1024px` queries are for the artwork pane
 
 | Query | What changes |
 |---|---|
-| `min-width: 1024px` | `.art-right` heroes: the art becomes a right-hand panel `min(55%, 40rem)` faded in from the left; the card's children are capped at `calc(100% - var(--art-width))`; padding-top returns to `--sp-5`. Narrower screens show the art as a `--art-band` band above the content. Build facts in 4 columns. Top Builds: Links 9rem, room for "Trial ›" and most boss names on a line each |
+| `min-width: 1024px` | `.art-right` heroes: the art becomes a right-hand panel `min(55%, 40rem)` faded in from the left; the card's children are capped at `calc(100% - var(--art-width))`; padding-top returns to `--sp-5`. Narrower screens show the art as a `--art-band` band above the content. Build facts in 4 columns. Top Builds: Links `max(7rem, 144px)`, 9rem at the default text size, room for "Trial ›" and most boss names on a line each; with larger text it grows only once 7rem is wider, so the other columns keep their room |
 | `min-width: 769px` and `max-width: 1023px` | `th`/`td` padding 8px 10px |
-| `min-width: 769px` | Trial tables use `table-layout: fixed` with column widths: Role 3rem, Frequency 6.5rem, Links 7rem (Top Builds: 9rem from 1024px). Build facts in 2 columns (4 from 1024px). Other players limited to 45rem |
+| `min-width: 769px` | Trial tables use `table-layout: fixed` with column widths: Role 3rem, Frequency 6.5rem, Links 7rem (Top Builds: `max(7rem, 144px)` from 1024px). Build facts in 2 columns (4 from 1024px). Other players limited to 45rem |
 | `max-width: 768px` | See the mobile layout below |
 | `max-width: 360px` | Ability tiles drop to 2 columns, so long names do not split mid-word |
 

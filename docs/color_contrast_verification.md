@@ -42,7 +42,7 @@ crop that `background-size: cover` shows is at least this light.
 |---|---|---|---|---|---|---|
 | `--text-heading` `#111418` | h1, h2, site title, fact values, table build names | 16.93 | 18.47 | 16.18 | 17.20 | 9.49 |
 | `--text` `#1f242c` | Body, cells, h3, nav, `.btn`, handles, ability names | 14.29 | 15.59 | 13.66 | 14.52 | 8.01 |
-| `--text-muted` `#59616c` | Labels, `th`, meta, breadcrumb, footer, assumed lines, character names, piece counts, "worn by" and "K wear" notes, 2-piece tags (0.75rem) | 5.74 | 6.27 | 5.49 | 5.84 | not used |
+| `--text-muted` `#59616c` | Labels, `th`, meta, breadcrumb, footer, assumed lines, character names, piece counts, "worn by" and "K wear" notes, 2-piece tags (0.75rem), the Top Builds Build link's trial and boss lines | 5.74 | 6.27 | 5.49 | 5.84 | not used |
 | `--text-on-art` `#3d444e` | Header subtitle | 9.02 | – | – | – | **5.06** |
 | `--link` `#0d6f45` | Links, home tile names, encounter nav | 5.70 | 6.22 | **5.45** | 5.79 | not used |
 | `--link-hover` `#0a5a37` | Hovered links; hovered nav (on a `--surface` face) | 7.61 | 8.30 | 7.27 | 7.73 | not used |

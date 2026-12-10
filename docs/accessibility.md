@@ -92,10 +92,10 @@ current templates (after the 2026 UI refresh) do. Shared markup lives in
   the build's page for one trial and boss, where its top player was found. The
   Build link names them inside the link, on two muted lines under "Build"
   ("Rockgrove ›", "Basks-In-Snakes"), so hover, the focus ring and the phone's
-  bordered box cover them, and in its label: "View build page for Rockgrove,
-  Basks-In-Snakes: <name>, <set> + <set>". The label uses a comma, since screen
-  readers read "›" in different ways or skip it, and it has the visible words in
-  the same order (WCAG 2.5.3).
+  bordered box cover them, and in its label: "Build, Rockgrove, Basks-In-Snakes:
+  <name>, <set> + <set>". The label starts with the visible words, in the same
+  order, so it contains the link's visible text (WCAG 2.5.3, label in name). It
+  uses commas for "›", which screen readers read in different ways or skip.
 
 ## Visual
 
@@ -125,9 +125,16 @@ current templates (after the 2026 UI refresh) do. Shared markup lives in
   - `data-label` on every `td`;
   - the new-tab note on every new-tab link;
   - that no "Build" link label leads to two different pages within a section;
+  - that every row's "Build" link label contains the link's visible words, in
+    order (WCAG 2.5.3);
   - that each Top Builds "Build" link names, visibly and in its label, the trial
     and boss of the page it opens, and that this page's model player is the
     row's top player;
+  - that no CSS rule on the Top Builds page hides those trial and boss lines
+    (`display: none`, `visibility: hidden`, `clip`, a zero font size or
+    opacity), on any screen;
+  - that trial and boss names with `"`, `<`, `&` or `'` are escaped once in the
+    Top Builds "Build" link;
   - visible text with sr-only content excluded;
   - each 2-piece line as a screen reader gets it (`aria-hidden` parts left out,
     sr-only text kept).

@@ -76,10 +76,16 @@ def _indent(line: str) -> int:
 
 
 def _scalar(text: str) -> str:
-    """A one-line scalar as this file writes them: plain or single-quoted."""
+    """A one-line scalar: plain, single-quoted, or double-quoted with only the
+    escapes YAML shares with JSON (so json.loads reads it as YAML does)."""
     text = text.strip()
     if len(text) >= 2 and text[0] == text[-1] == "'":
         return text[1:-1].replace("''", "'")
+    if len(text) >= 2 and text[0] == text[-1] == '"':
+        try:
+            return json.loads(text)
+        except ValueError:
+            raise AssertionError(f"unsupported double-quoted scalar {text!r}") from None
     assert not text.startswith(('"', "|", ">", "[", "{", "&", "*", "!")), f"unsupported scalar {text!r}"
     return re.split(r"\s#", text, maxsplit=1)[0].rstrip()
 
@@ -255,8 +261,9 @@ def runner(tmp_path):
 
 @needs_bash
 def test_every_run_script_parses(tmp_path):
-    """bash -n on every step: a syntax error, or a heredoc whose EOF is not in
-    column 0 (bash warns and reads to the end of the script), fails here."""
+    """bash -n on every step: a syntax error fails here. bash 4 and later also
+    warn about a heredoc whose EOF is not in column 0, which fails here too;
+    macOS's bash 3.2 does not, so the next test checks that without bash."""
     script = tmp_path / "step.sh"
     problems = []
     for s in steps():
@@ -268,6 +275,21 @@ def test_every_run_script_parses(tmp_path):
         if proc.returncode or proc.stderr:
             problems.append(f"{s['name']}: {proc.stderr.strip()}")
     assert not problems, problems
+
+
+def test_every_heredoc_ends_in_column_0():
+    """Every heredoc in every step ends with its delimiter alone in column 0.
+    An indented EOF never ends the heredoc: bash reads the rest of the script
+    into it, and bash 3.2's bash -n says nothing unless that leaves the syntax
+    broken (an if with no fi)."""
+    problems, found = [], 0
+    for s in steps():
+        try:
+            found += len(heredocs(s.get("run", "")))
+        except AssertionError as error:
+            problems.append(f"{s['name']}: {str(error).splitlines()[0]}")
+    assert not problems, problems
+    assert found, "no heredocs found in the workflow: update this test"
 
 
 # --- Validate downloaded builds.json (a corrupt download reaches the restore step)
@@ -332,17 +354,28 @@ def test_validate_step_under_bash_e(runner, content, values, exit_code, is_valid
     assert output == f"is_valid={is_valid}\n", proc.stdout + proc.stderr
 
 
-def test_a_corrupt_download_reaches_the_restore_step():
-    """With the validate step passing (exit 0) and is_valid=false, the restore
-    step's condition holds; if the restore fails too, the run still stops."""
+@needs_bash
+def test_a_corrupt_download_reaches_the_restore_step(runner):
+    """A download cut off halfway ends the validate step with exit 0 and
+    is_valid=false (the old step exited 1 here). The restore step's if: names
+    no status function, so GitHub adds success(), which that exit 0 keeps
+    true, and it runs on is_valid != 'true'. If the restore fails too, 'Fail if
+    validation failed and restore failed' stops the run before the scan. The
+    conditions are checked as text, not evaluated."""
+    update = runner.workspace / VALUES["steps.update.outputs.update_dir"]
+    update.mkdir(parents=True)
+    (update / "builds.json").write_text(CUT_OFF, encoding="utf-8")
+    proc, output = runner.run(VALIDATE)
+    assert (proc.returncode, output) == (0, "is_valid=false\n"), proc.stdout + proc.stderr
+
     names = [s.get("name") for s in steps()]
-    assert names.index(VALIDATE) < names.index(RESTORE) < names.index(FAIL_AFTER_RESTORE)
+    assert names.index(VALIDATE) < names.index(RESTORE) < names.index(FAIL_AFTER_RESTORE) < names.index(SCAN)
     assert step(VALIDATE)["id"] == "validate_download"
-    condition = step(RESTORE)["if"]
-    # No status function, so GitHub adds success(): every earlier step must have passed
-    assert not re.search(r"\b(always|failure|cancelled|success)\(\)", condition), condition
-    assert "steps.validate_download.outputs.is_valid != 'true'" in condition
-    assert "steps.validate_download.outputs.is_valid != 'true'" in step(FAIL_AFTER_RESTORE)["if"]
+    for name in (RESTORE, FAIL_AFTER_RESTORE):
+        condition = step(name)["if"]
+        # No status function, so GitHub adds success(): every earlier step must have passed
+        assert not re.search(r"\b(always|failure|cancelled|success)\(\)", condition), condition
+        assert "steps.validate_download.outputs.is_valid != 'true'" in condition, condition
 
 
 # --- Create backup of builds.json (backups stay out of the published tree)
@@ -368,6 +401,9 @@ def test_backups_are_written_and_read_outside_the_published_tree():
     assert set(users) == {BACKUP, SCAN}, f"backups are used by {sorted(users)}: check where each reads them"
     for name, definitions in users.items():
         assert definitions == [BACKUP_DIR], f"{name}: BUILDS_BACKUP_DIR={definitions}, expected {BACKUP_DIR}"
+    # The backup is taken before the scan can change builds.json
+    names = [s.get("name") for s in steps()]
+    assert names.index(BACKUP) < names.index(SCAN), "the backup step must come before the scan"
     # The scan inherits it, so its own fallback (DataStore.load_from_backup) looks there too
     assert re.search(r"^export BUILDS_BACKUP_DIR=", step(SCAN)["run"], re.M)
     assert BACKUP_DIR_ENV == "BUILDS_BACKUP_DIR"

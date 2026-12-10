@@ -1,0 +1,54 @@
+name: Tests
+
+# Runs the test suite on every pull request to main and on every push to main
+# (update freezes and config flips are pushed straight to main; see
+# docs/UPDATE_FLIP.md). It deploys nothing and uses no secrets: the game bundle
+# and the archives the render tests read are tracked, and the two live-API tests
+# in tests/test_api_client.py skip without ESOLOGS_ID and ESOLOGS_SECRET.
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Its own group, never generate-builds-pages: a test run must not queue behind a
+# deploy or hold one up. A newer push to a pull request cancels its older run;
+# every push to main gets a full run, so a failure points at its own commit.
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  pytest:
+    # Same image and Python as generate-builds.yml (runs-on and setup-python).
+    # Production imports game_data.py and page_generator.py on Python 3.13 every
+    # hour, so code that only a newer Python accepts must fail here first.
+    # Bump both workflows together.
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false  # the job never pushes
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+          cache: pip
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      # -rs lists every skip in the log: several tests skip when tracked data is
+      # missing (the repo ignores *.json, so a new data file needs git add -f),
+      # and such a skip must not pass unnoticed.
+      - name: Run tests
+        run: python -m pytest -q -rs tests --ignore=tests/exploration

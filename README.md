@@ -117,7 +117,7 @@ source ~/.zshrc  # or ~/.bashrc
 **Development Branch** (`develop`):
 - Feature development and testing
 - Outputs to `output-dev/` directory (gitignored)
-- Does not trigger GitHub Actions
+- Does not trigger the deploy workflow; a pull request from it to main runs only the test suite (`.github/workflows/tests.yml`)
 - Safe for local testing
 
 ## Usage
@@ -372,7 +372,7 @@ Index 13 (13:04 UTC only) → Ossein Cage
 1. **Schedule**: `4 * * * *` (every hour at :04 UTC)
 2. **Manual**: Workflow dispatch with optional trial_id parameter
 
-There is no push trigger: a push or merge to main deploys nothing until the next scheduled or dispatched run.
+The deploy workflow has no push trigger: a push or merge to main deploys nothing until the next scheduled or dispatched run. A separate workflow, `.github/workflows/tests.yml`, runs the test suite on Python 3.13 for pull requests and pushes to main; it deploys nothing.
 
 ### Workflow Steps
 
@@ -389,7 +389,7 @@ There is no push trigger: a push or merge to main deploys nothing until the next
 ### Branch Protection
 
 Develop branch is prevented from deploying:
-- The workflow runs only on main (hourly cron and manual dispatch; no push trigger)
+- The deploy workflow runs only on main (hourly cron and manual dispatch; no push trigger)
 - Code checks for develop branch in GitHub Actions environment
 - Exits with error if develop detected in CI/CD
 

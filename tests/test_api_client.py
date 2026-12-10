@@ -12,6 +12,14 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..')
 
 from src.eso_build_o_rama.api_client import ESOLogsAPIClient
 
+# Both tests call the live ESO Logs API. api_client.py runs load_dotenv() at
+# import, so the credentials are checked after that import: a local .env still
+# enables the tests, and CI, which has no secrets, skips them instead of failing.
+pytestmark = pytest.mark.skipif(
+    not (os.getenv("ESOLOGS_ID") and os.getenv("ESOLOGS_SECRET")),
+    reason="needs ESOLOGS_ID and ESOLOGS_SECRET for the live ESO Logs API",
+)
+
 
 @pytest.mark.asyncio
 async def test_api_authentication():

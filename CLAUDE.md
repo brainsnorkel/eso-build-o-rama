@@ -423,7 +423,7 @@ Design system, tokens and components: `docs/visual_design.md`. Accessibility rul
 
 - `templates/base.html` holds the design tokens and all shared CSS in one inline `<style>`. Page-only rules go in each template's `{% block page_styles %}`.
 - `templates/_macros.html` holds the shared markup: `role_icon`, `breadcrumb`, `build_name`, `padded_line`, `set_list`, `mythic`, `two_piece_set`, `player_cell`, `frequency` and `ext_link`. Import it with `{% import "_macros.html" as m %}`.
-- `router.html` and `updates_directory.html` are standalone and carry their own copy of the tokens.
+- `router.html`, `updates_directory.html` and `404.html` are standalone and carry their own copy of the tokens.
 
 ### Display Helpers
 

@@ -14,11 +14,11 @@ scripts/regenerate_archive.py and the archived mode of the pages (o56).
   no development markers, every linked CSV and social card exists, archived
   wording and the update's end date (a calendar date with no time zone
   conversion, rendered in a zone west of UTC; no per-trial scan times and the
-  label once in the footer), which the script logs. A label-less archive
-  reads "Ended <date>".
+  label once in the footer; the about page says "ended on <date> and is
+  archived"), which the script logs. A label-less archive reads "Ended <date>".
 - Without an end date in the config the pages fall back to the freeze date
-  (the latest last_updated) and per-trial scan times exactly as before, and
-  the script warns; a malformed end date is refused by the script and
+  (the latest last_updated) and per-trial scan times exactly as before, the
+  about page says only "is archived", and the script warns; a malformed end date is refused by the script and
   ignored by the generator. The repo's end dates are pinned Mondays.
 - Every reader of data/update_config.json (main.py, page_generator,
   regenerate_archive, predeploy_guard, deployment_check, game_data and the
@@ -415,7 +415,7 @@ def test_archived_wording(archive_run):
         assert "Last updated" not in text, page.name
     about = _soup(update / "about.html").get_text(" ", strip=True)
     assert "so far" not in about
-    assert "Update 50 is archived" in about
+    assert f"Update 50 ended on {U50_ENDED_TEXT} and is archived: its trials are no longer rescanned" in about
     assert '"what was meta in Update 50?"' in about
     assert "up-to-date" not in about and "right now" not in about
     home = _soup(update / "index.html")
@@ -465,6 +465,11 @@ def test_end_date_is_shown_as_a_calendar_date(archive_run):
     assert [t.get_text() for t in home.select(".tile-time")] == [tile.get_text()]
     for link in home.select("a.tile"):
         assert "-time" not in link.get("aria-describedby", "").replace("tile-top-time", ""), link
+    # The about page says when the update ended, as the same calendar date.
+    about = _soup(update / "about.html").find("main") or _soup(update / "about.html")
+    times = [t for t in about.find_all("time") if t.find_parent("footer") is None]
+    assert [(t["datetime"], t.get_text()) for t in times] == [(U50_ENDED, U50_ENDED_TEXT)], times
+    assert _text(times[0].parent).count(f"Update 50 ended on {U50_ENDED_TEXT} and is archived") == 1
 
 
 def test_script_logs_the_end_date(archive_run):
@@ -543,6 +548,9 @@ def test_without_an_end_date_the_freeze_date_is_shown(small_archive, monkeypatch
     rockgrove = home.find("a", href=PageGenerator.trial_page_filename("Rockgrove"))
     time_id = rockgrove.find(class_="tile-time")["id"]
     assert rockgrove["aria-describedby"].split()[0] == time_id
+    about = _soup(update / "about.html").get_text(" ", strip=True)
+    assert "Update 50 is archived: its trials are no longer rescanned" in about
+    assert "ended on" not in about
     assert f"freeze date {frozen}" in caplog.text and "update ended" not in caplog.text
     warnings = [r.getMessage() for r in caplog.records
                 if r.name == "regenerate_archive" and r.levelno == logging.WARNING]
@@ -725,6 +733,7 @@ def test_current_update_has_no_archived_wording(current_run):
     assert scanned and len(home.select("a.tile .tile-time .trial-timestamp")) == scanned + 1
     about = _soup(update / "about.html").get_text(" ", strip=True)
     assert "whole update so far" in about
+    assert "ended on" not in about and "is archived" not in about
     assert 'an up-to-date report' in about and '"what is meta right now?"' in about
     home = _soup(update / "index.html")
     assert home.find("meta", attrs={"name": "description"})["content"].endswith("builds updated daily.")

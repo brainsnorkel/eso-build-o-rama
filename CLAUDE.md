@@ -402,6 +402,10 @@ Automatically generated on every build:
 - `sitemap.xml` - All pages with last modified dates, priorities
 - `robots.txt` - Allows all crawlers, points to sitemap, excludes cache/
 
+### Missing Pages (404.html)
+
+`PageGenerator.generate_404_page()` writes `output/404.html` (the site root) in both `main.py` root-page blocks; `scripts/regenerate_archive.py` does not. Never commit or hand-edit it (gitignored). GitHub Pages serves it with HTTP 404 at the missing path, so every link in it is root-relative. Its script sends a dead `/uNN/{trial}-{boss}-{slug}.html` to that update's trial page `#boss`, `/uNN/tldr-*.html` to Top Builds, a dead trial page to the update's home page, and a legacy root page to its `/u48/` copy (else the active update). The map is built at render time from the generator's file name helpers, `trials.json`, `trial_bosses.json` plus Trash Builds, and the files under `output/<prefix>/`: it redirects only to pages that exist, only ever up the hierarchy, never to `/`, and never for non-`.html` paths (`/uNN/builds.json` stays a plain 404 for the workflow's bootstrap). noindex; not in any sitemap. A `deploy_only` run publishes without it (`predeploy_guard.py` warns). Tests: `tests/test_404_page.py` (runs the page's own script with node).
+
 ## UI and Templates
 
 Design system, tokens and components: `docs/visual_design.md`. Accessibility rules: `docs/accessibility.md`. Contrast ratios (with the script that computes them): `docs/color_contrast_verification.md`.

@@ -163,6 +163,9 @@ committed `output/index.html` redirects to `active_update` and that update's
 `index.html` is committed. The current update's pages are built by CI and never
 committed, so `deploy_only` is refused while `active_update` is the current update;
 use a scan run (`gh workflow run "Generate ESO Builds (Staggered)" -f trial_id=N`).
+`deploy_only` also publishes without the root `404.html` (main.py writes it on
+every scan run and it is never committed), so missing pages get GitHub's default
+404 until the next scan run deploys; the guard warns about it.
 
 Pages without a social card file only produce a warning annotation. The script
 uses the standard library only, so it also runs in `deploy_only` mode, where

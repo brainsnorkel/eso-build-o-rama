@@ -45,6 +45,7 @@ def make_site(tmp_path: Path, active="u51", current="u51", pages=("index.html", 
     (tmp_path / "config.json").write_text(json.dumps(config), encoding="utf-8")
     (out / active).mkdir(parents=True, exist_ok=True)
     (out / "index.html").write_text(_router(f"{active}/index.html"), encoding="utf-8")
+    (out / "404.html").write_text("<html>not found</html>", encoding="utf-8")
     (out / active / "index.html").write_text(_page(active), encoding="utf-8")
     update = out / current
     update.mkdir(parents=True, exist_ok=True)
@@ -150,6 +151,21 @@ def test_deploy_only_mode_checks_only_the_root(tmp_path):
     assert run(tmp_path, out, current="") == 0
     (out / "index.html").write_text(_router("u49/index.html"), encoding="utf-8")
     assert run(tmp_path, out, current="") == 1
+
+
+def test_a_missing_404_page_only_warns(tmp_path, capsys):
+    """404.html is never committed, so a deploy_only run lacks it: say so, but
+    do not refuse the deploy (dead links get GitHub's default 404 meanwhile)."""
+    out = make_site(tmp_path)
+    (out / "404.html").unlink()
+    for current in ("u51", ""):
+        assert run(tmp_path, out, current=current) == 0
+        printed = capsys.readouterr().out
+        assert errors(printed) == []
+        assert "::warning title=Pre-deploy guard::output/404.html is missing" in printed
+    (out / "404.html").write_text("<html>not found</html>", encoding="utf-8")
+    assert run(tmp_path, out, current="") == 0
+    assert "OK   output/404.html exists" in capsys.readouterr().out
 
 
 def test_committed_output_today_would_be_refused_in_deploy_only_mode(capsys):

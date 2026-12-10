@@ -382,9 +382,10 @@ The deploy workflow has no push trigger: a push or merge to main deploys nothing
 4. Download existing builds.json from live site
 5. Run scan for determined trial
 6. Copy static assets
-7. Check the site before deploy (`scripts/predeploy_guard.py`): the root redirect and the generated update must be complete, or nothing is deployed
-8. Upload artifact to GitHub Pages
-9. Deploy
+7. Minify every published builds.json (`scripts/publish_transforms.py`; the committed copies stay pretty-printed)
+8. Check the site before deploy (`scripts/predeploy_guard.py`): the root redirect and the generated update must be complete, and the published tar must be at most 1,000,000,000 bytes (GitHub Pages' 1 GB limit), or nothing is deployed
+9. Upload artifact to GitHub Pages
+10. Deploy
 
 ### Branch Protection
 

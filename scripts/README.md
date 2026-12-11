@@ -203,7 +203,7 @@ pytest warning.
 
 What to do at the warning line, before the next update flip: publish less. The
 current update's `static/` is pruned on every run (`static_prune.py` below),
-but u48 and u49 still hold about 1,600 unused icons each until they are pruned,
+but u48 still holds about 1,600 unused icons until it is pruned,
 and the archived `builds.json` files are not fetched by any page; dropping or
 pruning those needs no archive re-render. Changes that rewrite most published files (a
 re-render of every archive) or delete many (an archive's unused icons) are slow

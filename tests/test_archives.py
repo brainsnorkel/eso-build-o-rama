@@ -1064,7 +1064,7 @@ def _asset_problems(update_dir: Path, prefix: str) -> list:
 # Archives whose static/ is still the full copy of the repo's: each is pruned in
 # its own deploy (GitHub Pages syncs about 1,600 deletions in minutes) and then
 # leaves this set; test_not_yet_pruned_archives_are_unpruned keeps it honest.
-NOT_YET_PRUNED = {"u48", "u49"}
+NOT_YET_PRUNED = {"u48"}
 
 
 def _static_problems(update_dir: Path, prefix: str) -> list:

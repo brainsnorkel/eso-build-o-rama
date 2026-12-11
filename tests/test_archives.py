@@ -16,6 +16,9 @@ scripts/regenerate_archive.py and the archived mode of the pages (o56).
   conversion, rendered in a zone west of UTC; no per-trial scan times and the
   label once in the footer; the about page says "ended on <date> and is
   archived"), which the script logs. A label-less archive reads "Ended <date>".
+  The script prunes the archive's static/ to what its pages and builds.json
+  use (static_prune: a raw-scan oracle, check 5 green) and leaves the repo's
+  static/, which the tmp copy links, untouched.
 - Without an end date in the config the pages fall back to the freeze date
   (the latest last_updated) and per-trial scan times exactly as before, the
   about page says only "is archived", and the script warns; a malformed end date is refused by the script and
@@ -37,9 +40,11 @@ scripts/regenerate_archive.py and the archived mode of the pages (o56).
   generator leaves out of every sitemap), no two pages share a <title>, and
   every same-site URL in a page's markup (src, href, srcset, CSS url(),
   og:image and twitter:image), resolved against the page's own URL as a
-  browser resolves it, is a file under output/. URLs into the current update
-  and the root pages are skipped: CI generates those. A tmp update checks
-  that the resolution finds a missing file however its URL is written.
+  browser resolves it, is a file under output/ and not in another update's
+  static/ (each update's static/ is pruned to its own pages). Other URLs into
+  the current update and the root pages are skipped: CI generates those. A
+  tmp update checks that the resolution finds a missing file however its URL
+  is written.
 
 Nothing under output/ is written: the committed u50 builds.json is read and
 copied to tmp, and every render goes to a tmp directory.
@@ -72,6 +77,7 @@ import predeploy_guard  # noqa: E402
 import regenerate_archive  # noqa: E402
 from src.eso_build_o_rama.data_store import DataStore  # noqa: E402
 from src.eso_build_o_rama.page_generator import PageGenerator  # noqa: E402
+from src.eso_build_o_rama.static_prune import page_references  # noqa: E402
 
 SCRIPT = ROOT / "scripts" / "regenerate_archive.py"
 FIXTURE = ROOT / "tests" / "fixtures" / "u51_sample_builds.json"
@@ -278,6 +284,16 @@ sys.exit(code)
 STALE_CARD = "unknown-20251001-old-orphan-0123456789.png"   # the name pattern _card_name writes
 
 
+def _tree_listing(directory: Path) -> dict:
+    """{path: (mode, size, mtime_ns)} for everything under directory, links not followed."""
+    out = {}
+    for dirpath, dirnames, filenames in os.walk(directory):
+        for name in dirnames + filenames:
+            st = os.lstat(os.path.join(dirpath, name))
+            out[os.path.relpath(os.path.join(dirpath, name), directory)] = (st.st_mode, st.st_size, st.st_mtime_ns)
+    return out
+
+
 def _repo_copy(work: Path) -> Path:
     """A stand-in repo root at a path containing "development", like the owner's
     checkouts: the script is copied (it finds the repo from its own resolved
@@ -314,6 +330,7 @@ def archive_run(tmp_path_factory):
     (update / "cards").mkdir()
     (update / "cards" / STALE_CARD).write_bytes(b"old card")
     builds_before = (update / "builds.json").read_bytes()
+    static_before = _tree_listing(ROOT / "static")   # the copy's static/ is a link to it
 
     env = {k: v for k, v in os.environ.items() if k not in ("ESOLOGS_ID", "ESOLOGS_SECRET")}
     env["PYTHONDONTWRITEBYTECODE"] = "1"
@@ -325,7 +342,7 @@ def archive_run(tmp_path_factory):
     )
     return {
         "proc": proc, "work": work, "out_root": out_root, "update": update,
-        "outside": outside, "builds_before": builds_before,
+        "outside": outside, "builds_before": builds_before, "static_before": static_before,
     }
 
 
@@ -355,6 +372,27 @@ def test_clean_removes_orphan_pages_and_keeps_everything_else(archive_run):
     assert (update / "nested" / "page.html").read_text(encoding="utf-8") == "<html>nested</html>"
     assert (update / "outside-link.html").is_symlink()
     assert (outside / "target.html").read_text(encoding="utf-8") == "<html>outside</html>"
+
+
+def test_static_is_pruned_to_what_the_pages_and_builds_json_use(archive_run):
+    """The re-render prunes the archive's static/ (static_prune) to an
+    independent oracle: a raw scan of its pages for static/ paths plus every
+    builds.json ability_icon. Check 5 still passes and the repo's static/,
+    which the stand-in repo links, is untouched."""
+    proc, update = archive_run["proc"], archive_run["update"]
+    assert re.search(r"pruned \d+ unused static files \(", proc.stderr), proc.stderr
+    static = update / "static"
+    assert static.is_dir() and not static.is_symlink()
+    left = {p.relative_to(static).as_posix() for p in static.rglob("*") if p.is_file()}
+    raw = set()
+    for page in update.rglob("*.html"):
+        raw |= set(re.findall(r"""static/([^"'\s)&]+)""", page.read_text(encoding="utf-8", errors="replace")))
+    raw |= {f"icons/{stem}.png" for stem in
+            re.findall(r'"ability_icon":\s*"([^"]+)"', (update / "builds.json").read_text(encoding="utf-8"))}
+    repo = {p.relative_to(ROOT / "static").as_posix() for p in (ROOT / "static").rglob("*") if p.is_file()}
+    assert left == raw & repo and 50 < len(left) < 400, len(left)
+    assert deployment_check.DeploymentChecker(str(update)).check_5_builds_json_icons()
+    assert _tree_listing(ROOT / "static") == archive_run["static_before"]
 
 
 def test_unused_social_cards_are_pruned(archive_run):
@@ -985,42 +1023,25 @@ def _title_problems(update_dir: Path, prefix: str) -> list:
     return problems
 
 
-REFERENCE = re.compile(r"""\b(?:src|href)\s*=\s*["']([^"']*)["']""", re.I)
-SRCSET = re.compile(r"""\bsrcset\s*=\s*["']([^"']*)["']""", re.I)
-CSS_URL = re.compile(r"""url\(\s*["']?([^"')]*)["']?\s*\)""", re.I)
-META_IMAGE = re.compile(r"""<meta\b[^>]*\b(?:property|name)\s*=\s*["'](?:og:image|twitter:image)["'][^>]*>""", re.I)
-CONTENT = re.compile(r"""\bcontent\s*=\s*["']([^"']*)["']""", re.I)
-
-
-def _references(text: str) -> list:
-    """Every URL in a page's markup that a browser or crawler fetches or
-    follows: src, href, srcset candidates, CSS url(), and the og:image and
-    twitter:image meta tags, entity-decoded (sanity&#x27;s-edge-... is a file
-    name, not a fragment). URLs a script builds are not seen; no archive page
-    builds one (only the root 404 page does)."""
-    refs = REFERENCE.findall(text) + CSS_URL.findall(text)
-    refs += [candidate.split()[0] for value in SRCSET.findall(text)
-             for candidate in value.split(",") if candidate.strip()]
-    refs += [m.group(1) for tag in META_IMAGE.findall(text) for m in [CONTENT.search(tag)] if m]
-    return [html.unescape(ref).strip() for ref in refs]
-
-
 def _current_prefix(config: Path = CONFIG) -> str:
     cfg = json.loads(config.read_text(encoding="utf-8"))
     return predeploy_guard.update_prefix(cfg, cfg["current_update"])
 
 
 def _asset_problems(update_dir: Path, prefix: str) -> list:
-    """Every same-site URL a page references, resolved against the page's own
-    URL as a browser resolves it, is a file under the output root (a directory
-    URL means its index.html). URLs into the current update and the root pages
-    are not checked: CI generates those on every run. This is what makes it safe
-    to stop publishing files no page references (the root static/ copy, an
-    update's unused icons)."""
+    """Every same-site URL a page references (static_prune.page_references),
+    resolved against the page's own URL as a browser resolves it, is a file
+    under the output root (a directory URL means its index.html), and none is
+    in another update's static/: each update's static/ holds only what its own
+    pages and builds.json use (static_prune), so such a file can disappear with
+    no test of that update noticing. Other URLs into the current update and the
+    root pages are not checked: CI generates those on every run. This is what
+    makes it safe to stop publishing files no page references (the root
+    static/ copy, an update's unused icons)."""
     out, current, problems = update_dir.parent, _current_prefix(), {}
     for page in _pages(update_dir):
         base = f"{SITE}/{prefix}/{page.name}"
-        for ref in _references(page.read_text(encoding="utf-8")):
+        for ref in page_references(page.read_text(encoding="utf-8")):
             url = urlsplit(urljoin(base, ref))
             if f"{url.scheme}://{url.netloc}" != SITE:
                 continue
@@ -1028,12 +1049,14 @@ def _asset_problems(update_dir: Path, prefix: str) -> list:
             if path.endswith("/"):
                 path += "index.html"
             rel = path.lstrip("/")
-            if rel.split("/")[0] == current or rel in ROOT_PAGES:
+            parts = rel.split("/")
+            if len(parts) > 2 and parts[1] == "static" and parts[0] != prefix:
+                problems.setdefault(path, (page.name, "is in another update's static/"))
+            elif parts[0] == current or rel in ROOT_PAGES:
                 continue
-            if not (out / rel).is_file():   # follows symlinks, as the upload's tar does
-                problems.setdefault(path, page.name)
-    return [f"{path} (first referenced by {name}) is not a file under {out}"
-            for path, name in sorted(problems.items())]
+            elif not (out / rel).is_file():   # follows symlinks, as the upload's tar does
+                problems.setdefault(path, (page.name, f"is not a file under {out}"))
+    return [f"{path} (first referenced by {name}) {why}" for path, (name, why) in sorted(problems.items())]
 
 
 COMMITTED_ARCHIVE_CHECKS = {
@@ -1082,8 +1105,11 @@ def test_the_referenced_files_check_resolves_like_a_browser(tmp_path):
     bad = ('<html><head><meta name="twitter:image" content="cards/gone.png"></head><body>'
            '<img src="../static/icons/root.png"><img src="https://esobuild.com/u40/static/icons/gone%20x.png">'
            '<div style="background:url(static/icons/css.png)"></div>'
-           '<img srcset="static/icons/here.png 1x, static/icons/big.png 2x"><a href="u39-page.html">x</a></body></html>')
+           '<img srcset="static/icons/here.png 1x, static/icons/big.png 2x"><a href="u39-page.html">x</a>'
+           f'<img src="../{current}/static/icons/here.png"><img src="../u39/static/icons/x.png"></body></html>')
     (update / "bad.html").write_text(bad, encoding="utf-8")
     missing = {problem.split(" (first referenced")[0] for problem in _asset_problems(update, "u40")}
     assert missing == {"/static/icons/root.png", "/u40/static/icons/gone x.png", "/u40/static/icons/css.png",
-                       "/u40/static/icons/big.png", "/u40/cards/gone.png", "/u40/u39-page.html"}, missing
+                       "/u40/static/icons/big.png", "/u40/cards/gone.png", "/u40/u39-page.html",
+                       f"/{current}/static/icons/here.png", "/u39/static/icons/x.png"}, missing
+    assert sum("another update's static/" in problem for problem in _asset_problems(update, "u40")) == 2

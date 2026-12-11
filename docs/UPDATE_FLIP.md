@@ -82,8 +82,9 @@ git commit -m "feat(u50): freeze Update 50 archive"
 ```
 
 `--clean` deletes the update's top-level `*.html` first, so pages its
-`builds.json` no longer produces disappear; `builds.json`, the CSVs, `static/`
-and `cards/` stay. The pages of an archived update say "archived" in the
+`builds.json` no longer produces disappear; `builds.json`, the CSVs and
+`cards/` stay, and `static/` is pruned to the files the pages and `builds.json`
+use after every render, with or without `--clean`. The pages of an archived update say "archived" in the
 header. With `ended` set, the footer and the home page's Top Builds tile read
 "Update 50 ended 28 September 2026" instead of the render time (a calendar
 date: the same day in every time zone), the about page says the update "ended
@@ -105,8 +106,9 @@ its partition-28 rescan, replaced 217 pages of its old data with 321 new ones.
 `.gitignore` excludes `*.json` and `*.csv`, so `builds.json` and the CSV
 downloads must be force-added or the live `/u50/builds.json` goes 404 on the
 first deploy of the new update. Stage the directory explicitly; never
-`git add -A` in this repo. Expect ~160 MB and ~3,000 files: `static/icons`,
-and `cards/` (one social card per page, ~50 MB), which the pages' og:image
+`git add -A` in this repo. Expect ~145 MB and ~1,500 files: `static/`, which
+the script prunes to the ~300 files the pages and `builds.json` use, and
+`cards/` (one social card per page, ~50 MB), which the pages' og:image
 URLs point to, so it must be committed with them. The pages reference
 `static/...` relative to the prefix, so the per-update static copy is
 required.

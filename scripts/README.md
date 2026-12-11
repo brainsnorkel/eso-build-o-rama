@@ -201,14 +201,17 @@ the site over fails the suite (run before pushing, as `docs/UPDATE_FLIP.md` says
 and in `tests.yml`) before any deploy does; at the warning line it reports a
 pytest warning.
 
-What to do at the warning line, before the next update flip: publish less. Each
-update's `static/` holds icons no page references, and the archived
-`builds.json` files are not fetched by any page; dropping or pruning those
-needs no archive re-render. Changes that rewrite most published files (a
-re-render of every archive) can be slow to deploy: the one such deploy so far,
-the u48-u50 re-render, took 563 of the 600 seconds deploy-pages allows (its
-maximum). Split such a change
-across deploys, one archive at a time.
+What to do at the warning line, before the next update flip: publish less. The
+current update's `static/` is pruned on every run (`static_prune.py` below),
+but u48-u50 still hold about 1,600 unused icons each until they are pruned,
+and the archived `builds.json` files are not fetched by any page; dropping or
+pruning those needs no archive re-render. Changes that rewrite most published files (a
+re-render of every archive) or delete many (an archive's unused icons) are slow
+to deploy. GitHub Pages syncs files slowly on the first deploy of each new
+commit (later runs of the same commit take seconds): 563 of the 600 seconds
+deploy-pages allows (its maximum) for the u48-u50 re-render, 339 s for
+re-encoding the four builds.json files, 239 s for deleting 1,888 root icons.
+Split such a change across deploys, one archive at a time.
 
 ### `publish_transforms.py`
 
@@ -229,6 +232,39 @@ artifact is already compact when that run's scan saved nothing (the downloaded
 live file was kept); re-indent it before committing it:
 `python3 -c "import json,sys; p=sys.argv[1]; d=json.load(open(p,encoding='utf-8')); json.dump(d,open(p,'w',encoding='utf-8'),indent=2,ensure_ascii=False)" builds.json`.
 
+### `static_prune.py`
+
+`src/eso_build_o_rama/static_prune.py` keeps an update's `static/` to the files
+it publishes for a reason: every file a page of the update references (`src`,
+`href`, `srcset`, CSS `url()`, `og:image`, `twitter:image`, each resolved
+against the page's own URL as a browser does) plus `static/icons/<stem>.png` for
+every `ability_icon` in its `builds.json` (check 5's rule, from the same walk).
+Everything else under `static/` is deleted, and the directories that leaves
+empty. `main.py` runs it after every render (a failure only logs a warning) and
+`regenerate_archive.py` after every re-render, so the workflow has no step that
+copies icons any more.
+
+It refuses, deleting nothing and logging why, when the directory is not named
+after the prefix, the output root, the update or its `static/` is a symlink (the
+offline test renders link `static/` to the repo's), `static/` is missing or holds
+a symlink or a non-regular file, the update holds a symlinked directory, a
+directory that cannot be listed or a page that cannot be read, `builds.json` is
+missing or does not parse, or there are no pages or none references `static/`. Every target must also resolve inside the real
+`<output root>/<prefix>/static/`.
+
+On its own (standard library only; never builds a `PageGenerator`, whose
+`__init__` re-copies `static/`), from the repo root:
+
+```bash
+python3 -m src.eso_build_o_rama.static_prune u50            # dry run: lists u50/static/... it would delete
+python3 -m src.eso_build_o_rama.static_prune u50 --apply    # deletes them
+git add output/u50/static                                   # stages the deletions; never git add -A
+```
+
+Exit 0 when it ran (files a page uses but `static/` lacks are reported as a
+warning; the prune never causes them), 2 when it refused. Tests:
+`tests/test_static_prune.py`.
+
 ## Archived updates: `regenerate_archive.py`
 
 Re-renders an archived update's pages (`output/<prefix>/`) from its committed
@@ -247,8 +283,13 @@ python3 scripts/regenerate_archive.py u50 --clean --output-root /tmp/try   # ren
 
 - `--clean` deletes the top-level `*.html` files in `<output-root>/<prefix>/`
   first (regular files only, symlinks are left alone), so pages that `builds.json`
-  no longer produces disappear. `builds.json`, CSVs, `static/`, `cards/` and
-  anything else stay.
+  no longer produces disappear. `builds.json`, CSVs, `cards/` and anything
+  else stay.
+- After every render, with or without `--clean`, `static/` is pruned to the
+  files the pages and `builds.json` use (`static_prune.py` above), and the
+  summary line says `pruned N unused static files`. The first re-render of an
+  archive whose `static/` is still a full copy deletes about 1,600 tracked
+  icons; deploy that on its own.
 - Refuses (exit 2, nothing written or deleted) if the prefix is not in
   `data/update_config.json`, its status is not `archived`, it is `current_update`
   (an archived `active_update` is fine: that is the soft launch of an update flip),

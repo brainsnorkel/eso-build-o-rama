@@ -292,3 +292,22 @@ def test_pre_merge_check_defaults_to_output_dev_when_the_first_argument_is_an_op
     assert "Output directory: output-dev\n" in result.stdout
     assert f"Update Directory: {tmp_path / 'output-dev' / CURRENT}" in result.stdout
     assert "ALL CHECKS PASSED" in result.stdout
+
+
+def test_check_5_requires_all_players_icons(tmp_path):
+    """Check 5 (shared with static_prune: builds_json_icon_stems) needs the icon
+    of every bar of every player of a build, all_players included, not only the
+    best player's. Its own tmp update with a real static/icons, never the
+    fixtures above, whose static/ is a link to the repo's."""
+    update = tmp_path / "u51"
+    (update / "static" / "icons").mkdir(parents=True)
+    build = {"build_slug": "x",
+             "best_player": {"abilities_bar1": [{"ability_icon": "best_icon", "ability_name": "Best"}]},
+             "all_players": [{"abilities_bar2": [{"ability_icon": "other_icon", "ability_name": "Other"}]}]}
+    (update / "builds.json").write_text(json.dumps({"trials": {"T": {"builds": [build]}}}), encoding="utf-8")
+    (update / "static" / "icons" / "best_icon.png").write_bytes(b"png")
+    checker = DeploymentChecker(str(update))
+    assert not checker.check_5_builds_json_icons()
+    assert any("other_icon (Other)" in e and "1 of 2" in e for e in checker.errors), checker.errors
+    (update / "static" / "icons" / "other_icon.png").write_bytes(b"png")
+    assert DeploymentChecker(str(update)).check_5_builds_json_icons()

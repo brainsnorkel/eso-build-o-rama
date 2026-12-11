@@ -58,16 +58,17 @@ comparison would churn 1,600 identical files). Never delete: the 9 site-authored
 **Each update serves its own icon copy.**
 
 - Pages generated from this change on reference `static/icons/` relative to their own update directory
-  (`/u51/static/icons/`). The generator copies `static/` there on every run and the workflow refreshes it before
-  every deploy, so an icon import is live on the next cron run.
+  (`/u51/static/icons/`). The generator copies `static/` there on every run and the scan then prunes it to the
+  files the update's pages and `builds.json` use (`src/eso_build_o_rama/static_prune.py`), so an icon import is
+  live on the next cron run.
 - Pages committed before this change (the `u48`, `u49`, `u50` archives and the u51 pages live then) referenced
   `../static/icons/`, which resolved to a root copy, `output/static/icons/`. Nothing refreshed that copy: it was
   the October 2025 import plus one manual sync, and on 2026-10-06 it lacked the Stonefist icons (Magma Fist was a
   broken image on live pages). It was synced from `static/icons` in this change.
 - **Since the December 2026 re-render of u48-u50 (`o56`), every committed page loads its own update's copy**, and
   the root copy was deleted (`2xu.2`), so `/static/icons/*` returns 404. Each archive loads its own
-  `output/uNN/static/icons/`, which `scripts/regenerate_archive.py` copies from `static/` when it re-renders that
-  archive. To give an archived page an icon it lacks, import the icon into `static/icons/` and re-render the archive
+  `output/uNN/static/icons/`, which `scripts/regenerate_archive.py` copies from `static/` and prunes when it
+  re-renders that archive. To give an archived page an icon it lacks, import the icon into `static/icons/` and re-render the archive
   (`docs/UPDATE_FLIP.md` step 2). `scripts/import_game_assets.py` does not touch the archives.
 
 `templates/about.html` now credits ESO Log Tail, UESP's EsoExtractData and ESO log data (CC-BY-SA 2.5), carries the

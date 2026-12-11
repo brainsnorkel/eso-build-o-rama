@@ -34,6 +34,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
 from src.eso_build_o_rama.models import CLASS_SKILL_LINES  # noqa: E402
+from src.eso_build_o_rama.static_prune import builds_json_icon_stems  # noqa: E402
 
 NON_BUILD_PAGES = {"index.html", "about.html", "tldr-top-builds.html", "build-finder.html"}
 CANONICAL_CLASS_SLUGS = {name.lower() for name in CLASS_SKILL_LINES}
@@ -619,25 +620,7 @@ class DeploymentChecker:
             self.log_error(f"Failed to read {builds_path}: {e}")
             return False
 
-        referenced = {}  # stem -> ability name
-
-        def walk(obj):
-            if isinstance(obj, dict):
-                if "best_player" in obj and "build_slug" in obj:
-                    for player in (obj.get("all_players") or []) + [obj.get("best_player")]:
-                        for bar in ("abilities_bar1", "abilities_bar2"):
-                            for ab in (player or {}).get(bar) or []:
-                                stem = ab.get("ability_icon")
-                                if stem:
-                                    referenced.setdefault(stem, ab.get("ability_name") or "?")
-                    return
-                for v in obj.values():
-                    walk(v)
-            elif isinstance(obj, list):
-                for v in obj:
-                    walk(v)
-
-        walk(data)
+        referenced = builds_json_icon_stems(data)  # stem -> ability name
         icons_dir = self.output_dir / "static" / "icons"
         missing = sorted((s, n) for s, n in referenced.items() if not (icons_dir / f"{s}.png").is_file())
         if missing:

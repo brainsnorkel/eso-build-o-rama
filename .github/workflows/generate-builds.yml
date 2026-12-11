@@ -412,18 +412,6 @@ jobs:
             exit 1
           fi
       
-      - name: Copy static assets to output
-        if: inputs.deploy_only != true
-        run: |
-          UPDATE_DIR="${{ steps.update.outputs.update_dir }}"
-          # Copy only icons to output (all other static assets are already in output/ from repo)
-          mkdir -p "${UPDATE_DIR}/static/icons"
-          cp -r static/icons/* "${UPDATE_DIR}/static/icons/"
-          
-          # Note: We do NOT copy static/* here. The scan already copied static/ into
-          # the update's own static/ (without social-backgrounds/, the cards' source
-          # art) and drew each page's social card into the update's cards/.
-      
       - name: Validate builds.json before deployment
         if: inputs.deploy_only != true
         run: |

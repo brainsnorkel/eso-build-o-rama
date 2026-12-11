@@ -4,7 +4,9 @@
 Writes <output-root>/<prefix>/ the way main.py --regenerate-only does (the TL;DR
 page, the aggregated build pages, then home, about, Build Finder, trial pages,
 CSV downloads, build pages, sitemap.xml and robots.txt, social cards, then the
-card prune), but never the root pages (index.html, updates.html,
+card prune and the static prune, which deletes the static/ files no page and
+no builds.json ability_icon uses: src/eso_build_o_rama/static_prune.py), but
+never the root pages (index.html, updates.html,
 sitemap-index.xml, robots.txt at the output root), which CI regenerates.
 
 It runs from any branch or worktree: it always writes production URLs
@@ -30,8 +32,10 @@ usage: regenerate_archive.py PREFIX [--clean] [--output-root DIR]
 
 --clean deletes the top-level *.html files in <output-root>/<prefix>/ first
 (regular files only; symlinks are left alone), so pages that builds.json no
-longer produces disappear. builds.json, the CSVs, static/, cards/ and
-everything else stay.
+longer produces disappear. builds.json, the CSVs, cards/ and everything else
+stay; static/ is pruned after every render, with or without --clean. The
+first re-render of an archive whose static/ is still a full copy deletes about
+1,600 tracked icons, so deploy it on its own (scripts/README.md).
 """
 import argparse
 import contextlib
@@ -49,6 +53,7 @@ sys.path.insert(0, str(ROOT))
 
 from src.eso_build_o_rama.data_store import CorruptedBuildsFileError, DataStore  # noqa: E402
 from src.eso_build_o_rama.page_generator import PageGenerator  # noqa: E402
+from src.eso_build_o_rama.static_prune import prune_update_static  # noqa: E402
 from src.eso_build_o_rama.update_pages import app_version, render_update_pages  # noqa: E402
 
 logger = logging.getLogger("regenerate_archive")
@@ -228,6 +233,7 @@ def regenerate(prefix: str, output_root: Path, clean: bool = False) -> int:
             rendered = render_update_pages(
                 pg, DataStore(builds_file=str(update_dir / "builds.json")), app_version())
             pruned = pg.prune_social_cards()
+            static = prune_update_static(update_dir, path_prefix) if rendered else None
             frozen = pg.frozen_at()
             ended = pg.ended
     finally:
@@ -241,6 +247,8 @@ def regenerate(prefix: str, output_root: Path, clean: bool = False) -> int:
     logger.info(f"{path_prefix}: wrote {len(written)} pages, removed {removed}, "
                 f"{len(pages)} pages now in {update_dir}; {len(csvs)} CSVs; "
                 f"pruned {pruned} unused social cards; "
+                + (f"pruned {len(static.removed)} unused static files ({static.removed_bytes / 1e6:.1f} MB); "
+                   if static and not static.skipped else "static/ not pruned; ")
                 + (f"update ended {ended} (last scan {frozen})" if ended else f"freeze date {frozen}"))
     if not ended:
         logger.warning(f"{prefix} has no \"ended\" in {CONFIG.name}, so its pages show the last scan "

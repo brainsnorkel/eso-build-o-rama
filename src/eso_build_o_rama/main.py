@@ -23,6 +23,7 @@ from .models import CommonBuild
 from .data_store import DataStore
 from .csv_exporter import CSVExporter
 from .update_pages import app_version, render_update_pages
+from .static_prune import prune_update_static
 
 # Configure logging
 logging.basicConfig(
@@ -132,7 +133,7 @@ class ESOBuildORM:
         rebuilds an update's site without touching ESO Logs (archive freezes,
         template changes).
         """
-        render_update_pages(self.page_generator, self.data_store, self.get_version())
+        rendered = render_update_pages(self.page_generator, self.data_store, self.get_version())
 
         # Generate root-level pages in fallback path too
         if self.update_version:
@@ -145,6 +146,16 @@ class ESOBuildORM:
             except Exception as e:
                 logger.warning(f"Failed to generate root-level pages: {e}")
         self.page_generator.prune_social_cards()
+        if rendered:
+            self._prune_unused_static()
+
+    def _prune_unused_static(self) -> None:
+        """Delete the update's static/ files that no page and no builds.json
+        ability_icon uses (static_prune). Never fails the run."""
+        try:
+            prune_update_static(self.page_generator.output_dir, self.page_generator.update_prefix)
+        except Exception as e:
+            logger.warning(f"Static prune failed ({e!r}); {self.page_generator.output_dir}/static keeps unused files")
 
     async def run(self, test_mode: bool = False, trial_name: Optional[str] = None, trial_id: Optional[int] = None,
             regenerate_only: bool = False):
@@ -317,6 +328,7 @@ class ESOBuildORM:
                 except Exception as e:
                     logger.warning(f"Failed to generate root-level pages: {e}")
             self.page_generator.prune_social_cards()
+            self._prune_unused_static()
             logger.info(f"Generated {len(generated_files)} HTML files")
             
             # Print summary

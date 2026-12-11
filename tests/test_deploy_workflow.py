@@ -21,7 +21,10 @@ Two publishing steps are pinned too. "Minify published builds.json" runs
 scripts/publish_transforms.py on output/ in every mode (no if:), after the
 recovery artifact is uploaded and before the guard measures the tree, so the
 guard's size check sees what is published. Both deploy steps set deploy-pages'
-timeout to its maximum, 600000 ms.
+timeout to its maximum, 600000 ms. No step between the scan and the upload
+puts files into an update's static/: the scan prunes it to what the update's
+pages and builds.json use (src/eso_build_o_rama/static_prune.py), and the old
+"Copy static assets to output" step re-added all 1,888 icons after that.
 
 The workflow is read by a small parser for this file's layout (steps at six
 spaces, their keys at eight, run: | literal blocks): PyYAML is not a project
@@ -551,3 +554,15 @@ def test_both_deploy_steps_set_the_longest_timeout_deploy_pages_allows():
         deploy = step(name)
         assert deploy["uses"] == "actions/deploy-pages@v5", "deploy-pages changed: recheck its MAX_TIMEOUT"
         assert int(deploy["with"]["timeout"]) == DEPLOY_PAGES_MAX_TIMEOUT, name
+
+
+def test_no_step_after_the_scan_puts_static_files_into_the_update():
+    """Comment lines aside, no run script between the scan and the upload
+    mentions static: the scan's static prune is the last word on what an
+    update's static/ publishes."""
+    names = [s.get("name") for s in steps()]
+    between = steps()[names.index(SCAN) + 1: names.index(PAGES_UPLOAD)]
+    assert len(between) >= 5, names
+    for s in between:
+        code = "\n".join(line for line in s.get("run", "").splitlines() if not line.strip().startswith("#"))
+        assert "static" not in code, s.get("name")

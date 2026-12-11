@@ -17,12 +17,12 @@ committed, and the root 404 page.
 The current-update allowance is the larger of:
 - the largest committed archive after the transforms (the next update is
   expected to be about the size of the last one), and
-- CURRENT_UPDATE_SIZE: u51 as deployed by run 48637587688 on 2026-12-10
-  (185,465,344 tar bytes with its builds.json pretty, 156,197,376 with it
-  minified: 55,221,968 -> 25,954,244 bytes).
-It assumes no growth between updates (u51 was 14% larger than u50), so the
-warning line, reported here as a pytest warning, is the time to plan the next
-cut (see "Published size" in scripts/README.md).
+- CURRENT_UPDATE_SIZE: u51 as deployed by run 48704922809 on 2026-12-11,
+  with its builds.json minified and its static/ pruned (measured from the
+  run's artifact tar; on 2026-12-10, before the prune, it was 156,197,376).
+It assumes no growth between updates (u51 was 13% larger than u50 as
+published), so the warning line, reported here as a pytest warning, is the time
+to plan the next cut (see "Published size" in scripts/README.md).
 """
 import functools
 import json
@@ -36,7 +36,7 @@ import predeploy_guard  # noqa: E402
 import publish_transforms  # noqa: E402
 
 OUTPUT = ROOT / "output"
-CURRENT_UPDATE_SIZE = 156_197_376   # u51 tar bytes after minify, 2026-12-10 (see above)
+CURRENT_UPDATE_SIZE = 139_304_960   # u51 tar bytes after minify and static prune, 2026-12-11 (see above)
 ROOT_PAGES_SIZE = 1_000_000         # 404.html (72 KB today) and the regenerated root pages, rounded up
 
 

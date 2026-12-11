@@ -33,9 +33,10 @@ usage: regenerate_archive.py PREFIX [--clean] [--output-root DIR]
 --clean deletes the top-level *.html files in <output-root>/<prefix>/ first
 (regular files only; symlinks are left alone), so pages that builds.json no
 longer produces disappear. builds.json, the CSVs, cards/ and everything else
-stay; static/ is pruned after every render, with or without --clean. The
-first re-render of an archive whose static/ is still a full copy deletes about
-1,600 tracked icons, so deploy it on its own (scripts/README.md).
+stay; static/ is pruned after every render, with or without --clean
+(scripts/README.md). Every committed archive's static/ already holds only what
+it uses (tests/test_archives.py), so in static/ a re-render adds or changes only
+files its pages and builds.json use.
 """
 import argparse
 import contextlib

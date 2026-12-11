@@ -194,23 +194,26 @@ as it was, but stops hourly updates until the tree shrinks.
 
 `tests/test_published_size.py` projects the same size for the committed `output/`
 after the publish transforms, plus an allowance for the current update (the
-larger of the largest committed archive and u51's size on 2026-12-10, 156.2 MB
-after minify) plus 1 MB for the root pages, and fails above the same limit. An
-update flip commits a whole archive, so the freeze or flip commit that would take
-the site over fails the suite (run before pushing, as `docs/UPDATE_FLIP.md` says,
-and in `tests.yml`) before any deploy does; at the warning line it reports a
-pytest warning.
+larger of the largest committed archive and u51's size on 2026-12-11, 139.3 MB
+after minify and the static prune) plus 1 MB for the root pages, and fails above
+the same limit. An update flip commits a whole archive, so the freeze or flip
+commit that would take the site over fails the suite (run before pushing, as
+`docs/UPDATE_FLIP.md` says, and in `tests.yml`) before any deploy does; at the
+warning line it reports a pytest warning.
 
-What to do at the warning line, before the next update flip: publish less. The
-current update's `static/` is pruned on every run (`static_prune.py` below),
-but u48 still holds about 1,600 unused icons until it is pruned,
-and the archived `builds.json` files are not fetched by any page; dropping or
-pruning those needs no archive re-render. Changes that rewrite most published files (a
-re-render of every archive) or delete many (an archive's unused icons) are slow
-to deploy. GitHub Pages syncs files slowly on the first deploy of each new
-commit (later runs of the same commit take seconds): 563 of the 600 seconds
-deploy-pages allows (its maximum) for the u48-u50 re-render, 339 s for
-re-encoding the four builds.json files, 239 s for deleting 1,888 root icons.
+What to do at the warning line, before the next update flip: publish less.
+Every update's `static/` already holds only what its pages and `builds.json`
+use (the current update's is pruned on every run, and the archives were pruned
+in December 2026; see `static_prune.py` below). The archived `builds.json`
+files are not fetched by any page, so dropping them needs no archive re-render.
+
+Changes that rewrite most published files (a re-render of every archive) or
+delete many can be slow to deploy. GitHub Pages can sync files slowly on the
+first deploy of a new commit (later runs of the same commit take seconds): 563
+of the 600 seconds deploy-pages allows (its maximum) for the u48-u50 re-render,
+339 s for re-encoding the four builds.json files, 239 s for deleting 1,888 root
+icons and 186 s for 1,544 u51 static files, though deleting 1,595 u50 static
+files took 14 s.
 Split such a change across deploys, one archive at a time.
 
 ### `publish_transforms.py`
@@ -287,9 +290,9 @@ python3 scripts/regenerate_archive.py u50 --clean --output-root /tmp/try   # ren
   else stay.
 - After every render, with or without `--clean`, `static/` is pruned to the
   files the pages and `builds.json` use (`static_prune.py` above), and the
-  summary line says `pruned N unused static files`. The first re-render of an
-  archive whose `static/` is still a full copy deletes about 1,600 tracked
-  icons; deploy that on its own.
+  summary line says `pruned N unused static files`. Every archive's `static/`
+  already holds only what it uses, so a re-render adds or changes only files
+  its pages and `builds.json` use.
 - Refuses (exit 2, nothing written or deleted) if the prefix is not in
   `data/update_config.json`, its status is not `archived`, it is `current_update`
   (an archived `active_update` is fine: that is the soft launch of an update flip),

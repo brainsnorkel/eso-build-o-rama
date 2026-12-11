@@ -41,7 +41,9 @@ scripts/regenerate_archive.py and the archived mode of the pages (o56).
   every same-site URL in a page's markup (src, href, srcset, CSS url(),
   og:image and twitter:image), resolved against the page's own URL as a
   browser resolves it, is a file under output/ and not in another update's
-  static/ (each update's static/ is pruned to its own pages). Other URLs into
+  static/ (each update's static/ is pruned to its own pages), and static/
+  holds exactly what the pages and builds.json use (static_prune would delete
+  nothing; archives still in NOT_YET_PRUNED are exempt until pruned). Other URLs into
   the current update and the root pages are skipped: CI generates those. A
   tmp update checks that the resolution finds a missing file however its URL
   is written.
@@ -77,7 +79,7 @@ import predeploy_guard  # noqa: E402
 import regenerate_archive  # noqa: E402
 from src.eso_build_o_rama.data_store import DataStore  # noqa: E402
 from src.eso_build_o_rama.page_generator import PageGenerator  # noqa: E402
-from src.eso_build_o_rama.static_prune import page_references  # noqa: E402
+from src.eso_build_o_rama.static_prune import page_references, prune_update_static  # noqa: E402
 
 SCRIPT = ROOT / "scripts" / "regenerate_archive.py"
 FIXTURE = ROOT / "tests" / "fixtures" / "u51_sample_builds.json"
@@ -1059,12 +1061,32 @@ def _asset_problems(update_dir: Path, prefix: str) -> list:
     return [f"{path} (first referenced by {name}) {why}" for path, (name, why) in sorted(problems.items())]
 
 
+# Archives whose static/ is still the full copy of the repo's: each is pruned in
+# its own deploy (GitHub Pages syncs about 1,600 deletions in minutes) and then
+# leaves this set; test_not_yet_pruned_archives_are_unpruned keeps it honest.
+NOT_YET_PRUNED = {"u48", "u49"}
+
+
+def _static_problems(update_dir: Path, prefix: str) -> list:
+    """static/ holds exactly what the pages and builds.json use: static_prune
+    would delete nothing and finds nothing missing. Catches a re-render whose
+    prune was skipped and files added by hand, which would publish unseen."""
+    if prefix in NOT_YET_PRUNED:
+        return []
+    result = prune_update_static(update_dir, prefix, dry_run=True)
+    if result.skipped:
+        return [f"static_prune refuses: {result.skipped}"]
+    return ([f"static/{rel} is used by no page and no builds.json ability_icon" for rel in result.removed]
+            + [f"static/{rel} is used but not committed" for rel in result.missing])
+
+
 COMMITTED_ARCHIVE_CHECKS = {
     "canonical_and_og_url": _url_problems,
     "json_ld": _json_ld_problems,
     "sitemap": _sitemap_problems,
     "unique_titles": _title_problems,
     "referenced_files_exist": _asset_problems,
+    "static_holds_only_what_is_used": _static_problems,
 }
 
 
@@ -1072,6 +1094,13 @@ def test_the_config_archives_the_committed_updates():
     assert {"u48", "u49", "u50"} <= set(ARCHIVED), ARCHIVED
     for prefix in ARCHIVED:
         assert (ROOT / "output" / prefix / "sitemap.xml").is_file(), prefix
+
+
+def test_not_yet_pruned_archives_are_unpruned():
+    """An archive leaves NOT_YET_PRUNED in the commit that prunes it."""
+    assert NOT_YET_PRUNED <= set(ARCHIVED), NOT_YET_PRUNED
+    for prefix in sorted(NOT_YET_PRUNED):
+        assert prune_update_static(ROOT / "output" / prefix, prefix, dry_run=True).removed, prefix
 
 
 @pytest.mark.parametrize("check", sorted(COMMITTED_ARCHIVE_CHECKS))
